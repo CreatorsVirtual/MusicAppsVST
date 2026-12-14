@@ -1,0 +1,43 @@
+name: Build VST3 (Windows x64)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get WebView2 SDK (NuGet)
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "nuget"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40" -OutFile "$dest\webview2.zip"
+          Expand-Archive "$dest\webview2.zip" -DestinationPath "$dest\Microsoft.Web.WebView2.1.0.2903.40" -Force
+          Get-ChildItem "$dest\Microsoft.Web.WebView2.1.0.2903.40\build\native" | Select-Object Name
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP/nuget"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Get-ChildItem build -Recurse -Directory -Filter *.vst3 |
+            Where-Object { $_.FullName -match '_artefacts\\Release\\VST3\\[^\\]+\.vst3$' } |
+            ForEach-Object { Copy-Item $_.FullName -Destination dist -Recurse -Force; Write-Host "Packed $($_.Name)" }
+          Copy-Item installer\* dist -Recurse -Force
+          Get-ChildItem dist -Recurse | Select-Object FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MusicApps-VST3-Win64
+          path: dist
+          if-no-files-found: error

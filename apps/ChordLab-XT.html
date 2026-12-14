@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChordLab XT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Semi+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working instrument, confident and quiet; studio hardware, not a web page.
+   IDEA: a pad sampler's front panel — backlit 4x4 pads, a step strip, a keybed.
+   PICTURE: the lit pad grid and the keyboard themselves; notes glow as they sound.
+   COLOUR and TYPE: graphite chassis, coral pad light (activity), steel blue (selection). Barlow Semi Condensed labels, Barlow body.
+   LAYOUT: transport bar; pads left + chord editor right; sequencer strip; keybed; I/O + export rack below. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e5e0,#16181b);--panel:light-dark(#f7f6f3,#202327);--well:light-dark(#dcd9d2,#2a2e33);--ink:light-dark(#17191c,#eceae6);--dim:light-dark(#5d6168,#9aa0a8);--line:light-dark(#c9c5bd,#353a40);--hot:#ff5a47;--hot2:light-dark(#d93a28,#ff7a6a);--sel:light-dark(#1f6f96,#6fb5d8);--pv:light-dark(#9fd0e8,#2f6f8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,.lbl{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+h2{font-size:17px;margin:0 0 10px;font-weight:800}
+.lbl{font-size:13px;color:var(--dim);font-weight:600}
+button,select,input{font:inherit;font-size:15px;color:var(--ink);background:var(--well);border:1px solid var(--line);border-radius:7px;min-height:38px;padding:4px 10px}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.4;cursor:default}button:hover{border-color:var(--sel)}
+button.on{background:var(--hot);border-color:var(--hot);color:#fff}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+input[type=number]{width:76px}input[type=range]{padding:0;min-height:28px;background:none;border:0;accent-color:var(--hot)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.f{display:flex;flex-direction:column;gap:3px}
+.wrap{max-width:1320px;margin:0 auto;padding:12px max(2vw,10px) 40px;display:grid;gap:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.top .in{max-width:1320px;margin:0 auto;padding:8px max(2vw,10px);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.top h1{font-size:24px;margin:0 8px 0 0;letter-spacing:.01em}.top h1 b{color:var(--hot)}
+#st{font-size:13px;color:var(--dim);flex:1 1 220px}
+.led{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:6px;vertical-align:middle}.led.ok{background:#3ccf6e}.led.err{background:var(--hot)}
+</style>
+<header class="top"><div class="in">
+  <h1>ChordLab <b>XT</b></h1>
+  <button id="bPlay" title="Play / stop the progression (Space)">▶ Play</button>
+  <label class="row lbl">BPM <input id="bpm" type="number" min="30" max="300" value="90"></label>
+  <span id="st"><span class="led" id="led"></span><span id="stx">MIDI not enabled</span></span>
+  <button id="bUndo" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+  <button id="bRedo" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
+  <button id="bReset" title="Reset pads, sequencer, scale and feel to defaults. MIDI settings are kept. Undoable.">Reset</button>
+  <button id="bPanic" title="All notes off on every channel">Panic</button>
+  <button id="bGuide">? Studio One / NI / Omnisphere Routing Guide</button>
+</div></header>
+
+<main class="wrap">
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:12px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad{position:relative;aspect-ratio:1/0.82;border-radius:10px;background:var(--well);border:1px solid var(--line);box-shadow:inset 0 -4px 0 rgba(0,0,0,.18);padding:8px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;transition:background .08s}
+.pad .n{font-size:12px;color:var(--dim);display:flex;justify-content:space-between}
+.pad .c{font:800 clamp(15px,2.2vw,21px)/1.05 "Barlow Semi Condensed",system-ui,sans-serif;word-break:break-word}
+.pad .k{font-size:12px;color:var(--dim)}
+.pad.full{background:light-dark(#efe9e1,#2b2420);border-color:light-dark(#d8c9bb,#4a3730)}
+.pad.sel{outline:3px solid var(--sel);outline-offset:1px}
+.pad.hit{background:var(--hot);color:#fff;border-color:var(--hot);box-shadow:0 0 22px rgba(255,90,71,.55)}.pad.hit .n,.pad.hit .k{color:#fff}
+.dia{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}
+.dia button{display:flex;flex-direction:column;align-items:flex-start;padding:6px 8px;line-height:1.15}
+.dia small{color:var(--dim);font-size:12px}
+.ed{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px 10px}
+.ed select,.ed input[type=number]{width:100%}
+.cname{font:800 34px/1 "Barlow Semi Condensed",system-ui,sans-serif;margin:2px 0 4px}
+.notes{font-size:13px;color:var(--dim);min-height:1.4em}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--dim)}
+</style>
+<section class="main">
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">16-Pad Chord Grid</h2>
+      <div class="row"><button id="bFill">Fill pads from scale</button><button id="bClrPads">Clear pads</button></div>
+    </div>
+    <div class="pads" id="pads"></div>
+    <p class="lbl" style="margin:10px 0 0">Pad 1 is bottom-left (MPC / Maschine layout). Keys: <b>Z–V</b> row 1 · <b>A–F</b> row 2 · <b>Q–R</b> row 3 · <b>1–4</b> row 4. Space = play/stop. Default MIDI pad notes 36–51.</p>
+  </div>
+
+  <div class="panel" style="display:grid;gap:14px;align-content:start">
+    <div>
+      <h2>Scale &amp; Diatonic Chords</h2>
+      <div class="row" style="margin-bottom:8px">
+        <label class="f lbl">Root<select id="root"></select></label>
+        <label class="f lbl">Scale / Mode<select id="scale"></select></label>
+        <label class="f lbl">Stack<select id="ext"><option value="3">Triads</option><option value="4">7ths</option><option value="5">9ths</option><option value="6">11ths</option><option value="7">13ths</option></select></label>
+        <label class="f lbl">Note names<select id="naming"><option value="s1">Studio One (Middle C = C3)</option><option value="std">Standard (Middle C = C4)</option></select></label>
+        <label class="row lbl" title="When the root changes, move every pad and step into the new key"><input type="checkbox" id="xpose" checked> Transpose pads/steps with key</label>
+      </div>
+      <div class="dia" id="dia"></div>
+      <p class="lbl" style="margin:6px 0 0">Click a chord to hear it and write it into the selected pad or step.</p>
+    </div>
+    <div>
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Chord Editor <span class="tag" id="tgt">Pad 1</span></h2>
+        <div class="row"><button id="bAud">Audition</button><button id="bCopy">Copy</button><button id="bPaste">Paste</button><button id="bClr">Clear</button></div>
+      </div>
+      <div class="cname" id="cname">—</div>
+      <div class="notes" id="cnotes"></div>
+      <div class="ed" id="ed" style="margin-top:8px">
+        <label class="f lbl">Root<select id="eR"></select></label>
+        <label class="f lbl">Quality<select id="eQ"></select></label>
+        <label class="f lbl">Slash / bass note<select id="eB"></select></label>
+        <label class="f lbl">Inversion<select id="eInv"><option value="0">Root</option><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option></select></label>
+        <label class="f lbl">Voicing<select id="eV"><option value="close">Close</option><option value="drop2">Drop-2</option><option value="open">Open spread</option></select></label>
+        <label class="f lbl">Octave<select id="eO"><option value="-2">-2</option><option value="-1">-1</option><option value="0">0</option><option value="1">+1</option><option value="2">+2</option></select></label>
+        <label class="f lbl">Bass doubling<select id="eD"><option value="0">Off</option><option value="1">-1 octave</option><option value="2">-2 octaves</option></select></label>
+        <label class="f lbl">Velocity <span id="vVel"></span><input type="range" id="eVel" min="1" max="127"></label>
+        <label class="f lbl">Velocity curve<select id="eC"><option value="flat">Flat</option><option value="top">Top-note accent</option><option value="bass">Bass accent</option><option value="ramp">Soft top (ramp)</option><option value="rand">Random ±10</option></select></label>
+        <label class="f lbl">Strum <span id="vStr"></span><input type="range" id="eS" min="0" max="60"></label>
+        <label class="f lbl">Strum direction<select id="eDir"><option value="up">Up (low → high)</option><option value="down">Down (high → low)</option></select></label>
+        <label class="f lbl">Humanize <span id="vHum"></span><input type="range" id="eH" min="0" max="30"></label>
+      </div>
+      <div class="row" style="margin-top:8px"><button id="bFeelAll" title="Copy this chord's voicing, velocity, strum and humanize settings to every pad and step">Apply feel to all pads &amp; steps</button></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.seqc{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px}
+.steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.step{background:var(--well);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:60px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between}
+.step .p{font-size:12px;color:var(--dim)}.step .c{font:800 17px/1.1 "Barlow Semi Condensed",system-ui,sans-serif}
+.step.bar{border-left:3px solid var(--dim)}
+.step.sel{outline:3px solid var(--sel);outline-offset:1px}
+.step.now{background:var(--hot);color:#fff;border-color:var(--hot)}.step.now .p{color:#fff}
+</style>
+<section class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px">
+    <h2 style="margin:0">Progression Sequencer</h2>
+    <div class="row"><select id="tpl" aria-label="Starter template"></select><button id="bTpl" title="Loads the progression into the steps and pads 1–4">Load template</button></div>
+  </div>
+  <div class="seqc">
+    <label class="f lbl">Bars<select id="bars"><option>4</option><option>8</option><option>16</option><option>32</option></select></label>
+    <label class="f lbl">Time sig<select id="ts"><option>4/4</option><option>3/4</option><option>6/8</option></select></label>
+    <label class="f lbl">Step length<select id="dur"><option value="q">1/4</option><option value="h">1/2</option><option value="b1">1 bar</option><option value="b2">2 bars</option><option value="b4">4 bars</option></select></label>
+    <label class="f lbl">Gate <span id="vGate"></span><input type="range" id="gate" min="50" max="100"></label>
+    <label class="row lbl"><input type="checkbox" id="loop"> Loop</label>
+    <button id="bPaint" title="When on, clicking a step writes the selected pad's chord into it">Paint pad → steps</button>
+    <button id="bFromPads">Fill steps from pads</button>
+    <button id="bClrSteps">Clear steps</button>
+  </div>
+  <div class="steps" id="steps"></div>
+</section>
+
+<style>
+.kb{position:relative;height:150px;display:flex;overflow-x:auto;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px;border:1px solid var(--line);background:#0e0f11}
+.kw{flex:0 0 auto;width:34px;height:100%;background:linear-gradient(#fff,#f1efe9);border-right:1px solid #b9b5ad;border-radius:0 0 5px 5px;position:relative;cursor:pointer}
+.kw span{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:11px;color:#555}
+.kbk{position:absolute;top:0;width:22px;height:60%;background:linear-gradient(#2b2d31,#0b0c0d);border-radius:0 0 4px 4px;z-index:2;cursor:pointer;border:1px solid #000}
+.kw.pv{background:linear-gradient(#fff,var(--pv))}.kbk.pv{background:linear-gradient(#2b2d31,var(--sel))}
+.kw.lt{background:var(--hot)}.kbk.lt{background:var(--hot)}
+.kw.lat,.kbk.lat{box-shadow:inset 0 -14px 0 var(--sel)}
+.det{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+#detName{font:800 28px/1 "Barlow Semi Condensed",system-ui,sans-serif;min-width:130px}
+</style>
+<section class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px">
+    <h2 style="margin:0">Keyboard &amp; Chord Detect</h2>
+    <button id="bLearn" title="Play or click notes to identify a chord">Chord Detect / Learn</button>
+  </div>
+  <div class="kb" id="kb"></div>
+  <div class="det">
+    <span id="detName">—</span><span class="notes" id="detNotes">Turn on Learn, then hold notes on your MIDI keyboard or click keys here.</span>
+    <span style="flex:1"></span>
+    <button id="bDetPad">Assign → selected pad</button><button id="bDetStep">Assign → selected step</button><button id="bDetClr">Clear notes</button>
+  </div>
+</section>
+
+<style>
+.rack{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 10px}
+.grid2 select,.grid2 input[type=number]{width:100%}
+.warn{color:var(--hot2);font-size:13px;min-height:1em;margin:6px 0 0}
+</style>
+<section class="rack">
+  <div class="panel">
+    <h2>MIDI I/O</h2>
+    <div class="row" style="margin-bottom:8px"><button id="bMidi">Enable Web MIDI</button></div>
+    <div class="grid2">
+      <label class="f lbl">Controller input<select id="mIn"><option value="">None</option></select></label>
+      <label class="f lbl">Output (loopMIDI / DAW)<select id="mOut"><option value="">None</option></select></label>
+      <label class="f lbl">Chord channel<select id="mCh"></select></label>
+      <label class="f lbl">Bass channel<select id="mBch"></select></label>
+      <label class="f lbl">Input mode<select id="mMode"><option value="trigger">One-finger pad trigger</option><option value="thru">Thru (play notes)</option></select></label>
+      <label class="f lbl">Pad base note <span id="vBase"></span><input type="number" id="mBase" min="0" max="112"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="row lbl"><input type="checkbox" id="mThru"> Pass unmapped notes &amp; CC thru</label>
+      <label class="row lbl"><input type="checkbox" id="mVel"> Controller velocity scales chord</label>
+      <button id="bSplit" title="Chords on ch 1, bass on ch 2, every chord gets a bass note one octave down">Omnisphere split: chords ch1 / bass ch2</button>
+    </div>
+    <p class="warn" id="mWarn"></p>
+  </div>
+  <div class="panel">
+    <h2>Preview Synth</h2>
+    <div class="grid2">
+      <label class="row lbl"><input type="checkbox" id="sOn"> Preview synth on</label>
+      <label class="f lbl">Sound<select id="sPre"><option value="pad">Soft pad</option><option value="keys">E-piano</option><option value="pluck">Pluck</option></select></label>
+      <label class="f lbl">Volume<input type="range" id="sVol" min="0" max="100"></label>
+    </div>
+    <p class="lbl">Only for auditioning with no DAW. It switches off automatically when a MIDI output is selected — then your plug-in (Omnisphere / NI) is the sound.</p>
+  </div>
+  <div class="panel">
+    <h2>MIDI Export</h2>
+    <div class="grid2">
+      <label class="f lbl">Layout<select id="xFmt"><option value="one">Single track (chords + bass)</option><option value="two">2 tracks in one .mid (Chords, Bass)</option><option value="sep">2 separate .mid files</option></select></label>
+      <label class="f lbl">File name<input id="xName" value="ChordLab-Progression"></label>
+    </div>
+    <div class="row" style="margin-top:8px"><button id="bExport" class="on">Export .mid</button></div>
+    <p class="lbl">480 PPQ, tempo and time signature included, strum offsets and velocities baked in. Bass track uses slash / doubled bass notes, or the chord root an octave down if a chord has none. MIDI 60 shows as C3 in Studio One.</p>
+    <p class="warn" id="xMsg"></p>
+  </div>
+  <div class="panel">
+    <h2>Banks &amp; Progressions</h2>
+    <div class="grid2">
+      <label class="f lbl">Name<input id="bkName" value="My Bank"></label>
+      <label class="f lbl">Saved in this browser<select id="bkList"></select></label>
+    </div>
+    <div class="row" style="margin-top:8px"><button id="bkSave">Save</button><button id="bkLoad">Load</button><button id="bkDel">Delete</button></div>
+    <div class="row" style="margin-top:8px"><button id="bkDown">Download .json</button><label class="row" style="cursor:pointer"><span class="lbl">Import .json</span><input type="file" id="bkFile" accept=".json,application/json" style="max-width:190px"></label></div>
+    <p class="warn" id="bkMsg"></p>
+  </div>
+</section>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.ov.show{display:flex}
+.gd{max-width:760px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.gd h3{font:800 18px/1.2 "Barlow Semi Condensed",system-ui,sans-serif;margin:16px 0 6px}.gd ol,.gd ul{padding-left:20px;margin:4px 0}.gd li{margin:3px 0}
+.gd code{background:var(--well);padding:0 4px;border-radius:4px}
+</style>
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="gdT"><div class="gd">
+  <div class="row" style="justify-content:space-between"><h2 id="gdT" style="margin:0">Routing Guide: Studio One 5 · Native Instruments · Omnisphere 2</h2><button id="bGClose">Close</button></div>
+  <h3>1 · Virtual MIDI port (Windows)</h3>
+  <ol><li>Install <b>loopMIDI</b> (Tobias Erichsen), click <b>+</b> to create a port, e.g. <code>ChordLab</code>. Leave loopMIDI running.</li>
+  <li>Open this HTML file in <b>Chrome or Edge</b> (Web MIDI; Firefox needs a site permission add-on). Click <b>Enable Web MIDI</b> and allow access.</li>
+  <li>Output → <code>ChordLab</code>. Input → your controller (Komplete Kontrol S/A, Maschine, MPC, any keyboard).</li></ol>
+  <h3>2 · Studio One 5 setup</h3>
+  <ol><li><b>Studio One → Options → External Devices → Add… → New Keyboard</b>. Receive From: <code>ChordLab</code>. Name it "ChordLab XT".</li>
+  <li>Drag <b>Omnisphere 2</b>, <b>Kontakt</b> or <b>Komplete Kontrol</b> from the Browser onto the arrangement to make an Instrument Track.</li>
+  <li>Set that track's input to <b>ChordLab XT</b> (or All Inputs), enable <b>Monitor</b> and <b>Record arm</b>. Pads and one-finger chords now play the plug-in and record as MIDI.</li>
+  <li><b>Avoid doubled notes:</b> your controller should reach Studio One only through ChordLab. Untick it as a track input in Studio One (or set the track input to ChordLab only), and never pick <code>ChordLab</code> as both input and output here — that is a feedback loop.</li></ol>
+  <h3>3 · Splitting pads and bass</h3>
+  <ul><li>Set <b>Chord channel 1</b> and <b>Bass channel 2</b>.</li>
+  <li><b>Omnisphere 2:</b> load a pad in Part A (ch 1) and a bass in Part B (ch 2) in the Multi page; one track with input set to all channels plays both.</li>
+  <li><b>NI Kontakt:</b> load two instruments, set their MIDI channels to 1 and 2 (not Omni). Or use two Studio One tracks: one filtered to ch 1, one to ch 2.</li></ul>
+  <h3>4 · Exported .mid files</h3>
+  <ul><li>Export, then drag the .mid from File Explorer straight onto the arrangement or onto an existing Omnisphere / NI instrument track. Studio One reads the file's tempo when you drop it at bar 1.</li>
+  <li>"2 tracks in one .mid" normally lands as two tracks (Chords, Bass). "2 separate .mid files" lets you drop each onto its own instrument.</li>
+  <li>Note naming: Studio One, Kontakt and Omnisphere all label MIDI 60 as <b>C3</b>, the default here. Switch to Standard (C4) only if you read pitches from other software.</li></ul>
+  <h3>5 · Tips</h3>
+  <ul><li>Strum 10–30 ms and Humanize 5–12 ms make Omnisphere pads, NI keys and guitar patches sound played rather than quantized.</li>
+  <li>Turn the preview synth off when routing, so you only hear the plug-ins. <b>Panic</b> sends All Notes Off on all 16 channels.</li>
+  <li>Web MIDI is not available when this page is viewed inside Claude; use the saved offline file for live MIDI.</li></ul>
+</div></div>
+
+<script>
+{
+/* ---------- tables ---------- */
+const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const Q={maj:['',[0,4,7]],min:['m',[0,3,7]],dim:['dim',[0,3,6]],aug:['aug',[0,4,8]],sus2:['sus2',[0,2,7]],sus4:['sus4',[0,5,7]],
+add9:['add9',[0,4,7,14]],madd9:['m(add9)',[0,3,7,14]],'6':['6',[0,4,7,9]],m6:['m6',[0,3,7,9]],
+maj7:['maj7',[0,4,7,11]],m7:['m7',[0,3,7,10]],'7':['7',[0,4,7,10]],m7b5:['m7b5',[0,3,6,10]],dim7:['dim7',[0,3,6,9]],mM7:['m(maj7)',[0,3,7,11]],
+'7sus4':['7sus4',[0,5,7,10]],aug7:['7#5',[0,4,8,10]],augM7:['maj7#5',[0,4,8,11]],
+maj9:['maj9',[0,4,7,11,14]],m9:['m9',[0,3,7,10,14]],'9':['9',[0,4,7,10,14]],'7b9':['7b9',[0,4,7,10,13]],'7#9':['7#9',[0,4,7,10,15]],mM9:['m(maj9)',[0,3,7,11,14]],
+maj11:['maj11',[0,4,7,11,14,17]],m11:['m11',[0,3,7,10,14,17]],'11':['11',[0,4,7,10,14,17]],'maj7#11':['maj7#11',[0,4,7,11,14,18]],
+maj13:['maj13',[0,4,7,11,14,21]],m13:['m13',[0,3,7,10,14,21]],'13':['13',[0,4,7,10,14,21]],'13sus4':['13sus4',[0,5,7,10,14,21]]};
+const SC={major:['Major (Ionian)',[0,2,4,5,7,9,11]],minor:['Natural Minor (Aeolian)',[0,2,3,5,7,8,10]],harmonic:['Harmonic Minor',[0,2,3,5,7,8,11]],melodic:['Melodic Minor',[0,2,3,5,7,9,11]],
+dorian:['Dorian',[0,2,3,5,7,9,10]],phrygian:['Phrygian',[0,1,3,5,7,8,10]],lydian:['Lydian',[0,2,4,6,7,9,11]],mixo:['Mixolydian',[0,2,4,5,7,9,10]],
+pentMaj:['Major Pentatonic',[0,2,4,7,9],'major'],pentMin:['Minor Pentatonic',[0,3,5,7,10],'minor'],blues:['Blues',[0,3,5,6,7,10],'minor']};
+const TEN={13:'b9',14:'9',15:'#9',17:'11',18:'#11',20:'b13',21:'13'};
+const STACK={3:[0,2,4],4:[0,2,4,6],5:[0,2,4,6,8],6:[0,2,4,6,8,10],7:[0,2,4,6,8,12]};
+const ROM=['I','II','III','IV','V','VI','VII'];
+const KEYS=['KeyZ','KeyX','KeyC','KeyV','KeyA','KeyS','KeyD','KeyF','KeyQ','KeyW','KeyE','KeyR','Digit1','Digit2','Digit3','Digit4'];
+const KLBL=['Z','X','C','V','A','S','D','F','Q','W','E','R','1','2','3','4'];
+const DURQ={q:1,h:2,b1:-1,b2:-2,b4:-4};
+const TPL={
+ neo:{n:'Neo-Soul / R&B',sc:'major',bpm:82,ts:'4/4',dur:'b1',bars:4,feel:{voice:'drop2',strum:18,hum:10,dbl:1,curve:'top',vel:92},ch:[[5,'maj9'],[4,'m7'],[2,'m9'],[0,'maj9']]},
+ boom:{n:'Boom Bap / Dusty Soul',sc:'minor',bpm:90,ts:'4/4',dur:'b1',bars:4,feel:{voice:'close',strum:12,hum:12,dbl:1,curve:'flat',vel:96},ch:[[0,'m9'],[5,'m7'],[8,'maj7'],[7,'7b9']]},
+ trap:{n:'Dark Trap / Cinematic',sc:'harmonic',bpm:140,ts:'4/4',dur:'b2',bars:8,feel:{voice:'open',strum:0,hum:4,dbl:2,curve:'bass',vel:100},ch:[[0,'min'],[8,'maj'],[5,'min'],[7,'maj']]},
+ gospel:{n:'Gospel / Jazz 2-5-1',sc:'major',bpm:72,ts:'4/4',dur:'b1',bars:4,feel:{voice:'drop2',strum:25,hum:8,dbl:1,curve:'top',vel:90},ch:[[2,'m9'],[7,'13'],[0,'maj9'],[9,'7b9']]},
+ pop:{n:'Pop / Ambient',sc:'major',bpm:100,ts:'4/4',dur:'b1',bars:4,feel:{voice:'open',strum:35,hum:6,dbl:1,curve:'ramp',vel:84},ch:[[0,'add9'],[7,'sus4'],[9,'m7'],[5,'maj7']]},
+ ballad:{n:'Cinematic 6/8 Ballad',sc:'major',bpm:66,ts:'6/8',dur:'b1',bars:8,feel:{voice:'open',strum:40,hum:8,dbl:1,curve:'ramp',vel:80},ch:[[0,'add9'],[9,'m7'],[5,'maj7'],[7,'sus4'],[0,'maj',4],[9,'m9'],[5,'maj9'],[7,'7sus4']]}
+};
+const PRE={pad:{w1:'sawtooth',w2:'triangle',det:9,cut:1700,q:.7,a:.22,d:.8,s:.7,r:1.1},keys:{w1:'triangle',w2:'sine',det:4,cut:3200,q:.5,a:.005,d:.7,s:.3,r:.35},pluck:{w1:'sawtooth',w2:'square',det:6,cut:2600,q:1.2,a:.003,d:.2,s:.06,r:.22}};
+
+/* ---------- state ---------- */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DEF={root:0,scale:'major',ext:4,naming:'s1',xpose:true,pads:Array(16).fill(null),sel:{t:'pad',i:0},lastPad:0,
+ feel:{inv:0,voice:'close',oct:0,dbl:1,vel:100,curve:'flat',strum:12,dir:'up',hum:6},
+ seq:{bars:4,ts:'4/4',dur:'b1',bpm:90,loop:true,gate:95,steps:[]},
+ midi:{inName:'',outName:'',ch:1,bch:2,mode:'trigger',base:36,thru:true,useVel:true,auto:false},synth:{on:true,pre:'pad',vol:60},xFmt:'two'};
+let S=JSON.parse(JSON.stringify(DEF));
+const nm=m=>NN[((m%12)+12)%12]+(Math.floor(m/12)-(S.naming==='s1'?2:1));
+
+function findQ(iv){const k=iv.join();for(const q in Q)if(Q[q][1].join()===k)return q;return null}
+function fallbackSx(iv){for(const n of [5,4,3]){const q=findQ(iv.slice(0,n));if(q){const t=iv.slice(n).map(i=>TEN[i]||('+'+i)).join(',');return Q[q][0]+(t?'('+t+')':'')}}return '('+iv.join(',')+')'}
+function mk(r,q,extra){const iv=Array.isArray(q)?q:Q[q][1];const k=Array.isArray(q)?findQ(q):q;
+ return Object.assign({},S.feel,{r:(r%12+12)%12,q:k,iv:iv.slice(),sx:k?Q[k][0]:fallbackSx(iv),bass:null},extra||{})}
+const cname=c=>c?NN[c.r]+c.sx+(c.bass!=null&&c.bass!==c.r?'/'+NN[c.bass]:''):'';
+function san(o){if(!o||typeof o!=='object')return null;const iv=Array.isArray(o.iv)?o.iv.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=36).slice(0,8):null;
+ if(!iv||!iv.length)return null;const q=Q[o.q]&&Q[o.q][1].join()===iv.join()?o.q:findQ(iv);const pick=(v,l,d)=>l.includes(v)?v:d;const num=(v,a,b,d)=>Number.isFinite(+v)?clamp(Math.round(+v),a,b):d;
+ return {r:num(o.r,0,11,0),q,iv,sx:q?Q[q][0]:fallbackSx(iv),bass:o.bass==null||o.bass===''?null:num(o.bass,0,11,null),inv:num(o.inv,0,3,0),voice:pick(o.voice,['close','drop2','open'],'close'),
+ oct:num(o.oct,-2,2,0),dbl:num(o.dbl,0,2,0),vel:num(o.vel,1,127,100),curve:pick(o.curve,['flat','top','bass','ramp','rand'],'flat'),strum:num(o.strum,0,60,0),dir:pick(o.dir,['up','down'],'up'),hum:num(o.hum,0,30,0)}}
+
+/* ---------- voicing engine ---------- */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function voice(c,vs=1){
+ const base=48+c.r+12*c.oct;let ns=c.iv.map(i=>base+i).sort((a,b)=>a-b);
+ const inv=Math.min(c.inv,ns.length-1);for(let k=0;k<inv;k++){ns.push(ns.shift()+12);ns.sort((a,b)=>a-b)}
+ if(c.voice==='drop2'&&ns.length>=3){ns[ns.length-2]-=12;ns.sort((a,b)=>a-b)}
+ else if(c.voice==='open'&&ns.length>=3){ns=ns.map((n,i)=>i%2?n+12:n).sort((a,b)=>a-b)}
+ let out=ns.map(n=>({n,b:false}));const low=ns[0];
+ if(c.bass!=null&&c.bass!==c.r){let bn=36+c.bass+12*c.oct;while(bn>=low)bn-=12;while(bn<low-12)bn+=12;out.unshift({n:bn,b:true})}
+ if(c.dbl){const pc=c.bass!=null?c.bass:c.r,ref=out[0].n;let bn=ref-((ref-pc)%12+12)%12;if(bn>=ref)bn-=12;bn-=12*(c.dbl-1);out.unshift({n:bn,b:true})}
+ const seen=new Set();out=out.filter(e=>e.n>=0&&e.n<=127&&!seen.has(e.n)&&seen.add(e.n)).sort((a,b)=>a.n-b.n);
+ const L=out.length;
+ return out.map((e,i)=>{let v=c.vel;
+  if(c.curve==='top')v+=i===L-1?12:-6;else if(c.curve==='bass')v+=i===0?10:-4;else if(c.curve==='ramp')v-=L>1?i*16/(L-1):0;else if(c.curve==='rand')v+=rnd(-10,10);
+  v+=rnd(-c.hum/3,c.hum/3);const idx=c.dir==='up'?i:L-1-i;
+  return {n:e.n,b:e.b,v:clamp(Math.round(v*vs),1,127),t:idx*c.strum+(c.hum?rnd(0,c.hum):0)}})}
+
+/* ---------- audio ---------- */
+let ctx=null,master=null;const live=new Set();
+function ensureCtx(){try{if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();const comp=ctx.createDynamicsCompressor();master=ctx.createGain();master.connect(comp);comp.connect(ctx.destination);setVol()}if(ctx.state==='suspended')ctx.resume()}catch(e){}}
+function setVol(){if(master)master.gain.value=(S.synth.vol/100)**2}
+const aT=p=>ctx.currentTime+Math.max(0,(p-performance.now())/1000);
+function sOn(n,v,p){if(!S.synth.on||!ctx)return null;const P=PRE[S.synth.pre],t=aT(p);
+ const o1=ctx.createOscillator(),o2=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain(),fr=440*2**((n-69)/12);
+ o1.type=P.w1;o2.type=P.w2;o1.frequency.value=fr;o2.frequency.value=fr;o2.detune.value=P.det;f.type='lowpass';f.frequency.value=Math.min(P.cut*(.5+v/127),12000);f.Q.value=P.q;
+ const amp=(v/127)**1.6*.16;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(amp,t+P.a);g.gain.setTargetAtTime(amp*P.s,t+P.a,P.d/3);
+ o1.connect(f);o2.connect(f);f.connect(g);g.connect(master);o1.start(t);o2.start(t);const vo={o1,o2,g,P,done:false};live.add(vo);
+ if(live.size>40){const old=live.values().next().value;sOff(old,performance.now())}return vo}
+function sOff(vo,p){if(!vo||vo.done)return;vo.done=true;live.delete(vo);const t=aT(p),gn=vo.g.gain;
+ try{if(gn.cancelAndHoldAtTime)gn.cancelAndHoldAtTime(t);else gn.cancelScheduledValues(t)}catch(e){}
+ gn.setTargetAtTime(0,t,vo.P.r/4);try{vo.o1.stop(t+vo.P.r*1.5);vo.o2.stop(t+vo.P.r*1.5)}catch(e){}}
+
+/* ---------- MIDI ---------- */
+let MA=null,mOut=null,mIn=null;const rc=new Map();
+const chOf=b=>(b?S.midi.bch:S.midi.ch)-1;
+function mSend(d,p){if(mOut)try{mOut.send(d,p)}catch(e){}}
+/* live notes: refcounted so overlapping pads don't cut each other */
+function liveOn(e,p){const ch=chOf(e.b),k=ch*128+e.n;rc.set(k,(rc.get(k)||0)+1);mSend([0x90|ch,e.n,e.v],p);return {e,ch,k,vo:sOn(e.n,e.v,p),p}}
+function liveOff(h,p){p=Math.max(p,h.p+4);const c=(rc.get(h.k)||1)-1;if(c<=0){rc.delete(h.k);mSend([0x80|h.ch,h.e.n,0],p)}else rc.set(h.k,c);sOff(h.vo,p);light(h.e.n,-1,p)}
+const held=new Map();
+function trigOn(key,evs){trigOff(key);ensureCtx();const now=performance.now()+2;const hs=evs.map(e=>{const p=now+e.t;light(e.n,1,p);return liveOn(e,p)});held.set(key,hs)}
+function trigOff(key){const hs=held.get(key);if(!hs)return;held.delete(key);const now=performance.now();hs.forEach(h=>liveOff(h,now))}
+function panic(){held.forEach((_,k)=>trigOff(k));rc.clear();stopSeq();if(mOut){try{mOut.clear&&mOut.clear()}catch(e){}for(let c=0;c<16;c++){mSend([0xB0|c,123,0]);mSend([0xB0|c,120,0]);mSend([0xB0|c,64,0])}}
+ [...live].forEach(v=>sOff(v,performance.now()));ltT.forEach(clearTimeout);ltT.clear();lit.clear();document.querySelectorAll('.lt').forEach(k=>k.classList.remove('lt'))}
+
+function status(t,cls){$('stx').textContent=t;$('led').className='led '+(cls||'')}
+async function midiInit(){if(!navigator.requestMIDIAccess){status('Web MIDI unavailable here — open the offline file in Chrome or Edge','err');return}
+ try{MA=await navigator.requestMIDIAccess({sysex:false});MA.onstatechange=fillPorts;S.midi.auto=true;save();fillPorts()}
+ catch(e){status('MIDI blocked ('+(e.name||'error')+'). Open the offline file in Chrome/Edge and allow MIDI.','err')}}
+function fillPorts(){if(!MA)return;const ins=[...MA.inputs.values()],outs=[...MA.outputs.values()];
+ const opt=(l,cur)=>'<option value="">None</option>'+l.map(p=>`<option value="${esc(p.id)}"${p.name===cur?' selected':''}>${esc(p.name)}</option>`).join('');
+ $('mIn').innerHTML=opt(ins,S.midi.inName);$('mOut').innerHTML=opt(outs,S.midi.outName);
+ if(!$('mOut').value){const v=outs.find(p=>/chordlab|loopmidi/i.test(p.name));if(v)$('mOut').value=v.id}
+ if(!$('mIn').value){const c=ins.find(p=>!/chordlab|loopmidi|microsoft gs/i.test(p.name));if(c)$('mIn').value=c.id}bindPorts()}
+function bindPorts(){if(!MA)return;if(mIn)mIn.onmidimessage=null;mIn=MA.inputs.get($('mIn').value)||null;mOut=MA.outputs.get($('mOut').value)||null;
+ let loop=false;if(mIn&&mOut&&mIn.name===mOut.name){loop=true;mIn=null;$('mIn').value='';panic()}
+ if(mIn)mIn.onmidimessage=onMsg;S.midi.inName=mIn?mIn.name:'';S.midi.outName=mOut?mOut.name:'';
+ if(mOut&&S.synth.on){S.synth.on=false;$('sOn').checked=false;[...live].forEach(v=>sOff(v,performance.now()))}save();
+ $('mWarn').textContent=loop?'Blocked: input was the same port as the output (MIDI feedback loop). Input set to None — pick your controller instead.':'';
+ status('MIDI on · in: '+(mIn?mIn.name:'none')+' · out: '+(mOut?mOut.name:'NONE — pick an output in MIDI I/O'),mOut?'ok':'err')}
+const mHeld=new Set();
+function onMsg(ev){const d=ev.data,st=d[0],cmd=st&0xF0;
+ if(cmd===0x90&&d[2]>0)inOn(d[1],d[2]);else if(cmd===0x80||(cmd===0x90&&d[2]===0))inOff(d[1]);
+ else if(st<0xF0&&S.midi.thru&&mOut){const m=Array.from(d);m[0]=cmd|(S.midi.ch-1);mSend(m)}}
+function inOn(n,v){const fresh=mHeld.size===0;mHeld.add(n);
+ if(learn){if(fresh)latch.clear();latch.add(n);showDetect();trigOn('m'+n,[{n,v,t:0,b:false}]);return}
+ const i=n-S.midi.base;
+ if(S.midi.mode==='trigger'&&i>=0&&i<16){if(S.pads[i]){trigOn('m'+n,voice(S.pads[i],S.midi.useVel?v/100:1));flash(i,true)}return}
+ if(S.midi.mode==='thru'||S.midi.thru)trigOn('m'+n,[{n,v,t:0,b:false}])}
+function inOff(n){mHeld.delete(n);trigOff('m'+n);const i=n-S.midi.base;if(i>=0&&i<16)flash(i,false)}
+
+/* ---------- lights ---------- */
+const lit=new Map();let keyEl={};
+const ltT=new Set();
+function light(n,d,p){const f=()=>{const c=Math.max(0,(lit.get(n)||0)+d);c?lit.set(n,c):lit.delete(n);const el=keyEl[n];if(el)el.classList.toggle('lt',c>0)};const w=p-performance.now();if(w>3){const id=setTimeout(()=>{ltT.delete(id);f()},w);ltT.add(id)}else f()}
+function flash(i,on){const el=document.querySelector(`.pad[data-i="${i}"]`);if(el)el.classList.toggle('hit',on)}
+
+/* ---------- UI: pads ---------- */
+function renderPads(){const order=[12,13,14,15,8,9,10,11,4,5,6,7,0,1,2,3];
+ $('pads').innerHTML=order.map(i=>{const c=S.pads[i];return `<div class="pad${c?' full':''}${S.sel.t==='pad'&&S.sel.i===i?' sel':''}" data-i="${i}" role="button" tabindex="0" aria-label="Pad ${i+1} ${esc(cname(c)||'empty')}">
+ <div class="n"><span>${i+1}</span><span>${esc(nm(S.midi.base+i))}</span></div><div class="c">${esc(cname(c))||'<span style="color:var(--dim);font-weight:600;font-size:14px">empty</span>'}</div><div class="k">${KLBL[i]}</div></div>`}).join('')}
+function padDown(i){select('pad',i);S.lastPad=i;if(S.pads[i]){trigOn('p'+i,voice(S.pads[i]));flash(i,true)}}
+function padUp(i){trigOff('p'+i);flash(i,false)}
+
+/* ---------- UI: scale + diatonic ---------- */
+function diatonic(){const sc=SC[S.scale],base=sc[2]?SC[sc[2]][1]:sc[1],st=STACK[S.ext];
+ return base.map((d,i)=>{const iv=st.map(k=>{const j=i+k;return base[j%7]+12*Math.floor(j/7)-d});const c=mk(S.root+d,iv);
+  const tri=findQ(iv.slice(0,3));let r=ROM[i];if(tri==='min'||tri==='dim')r=r.toLowerCase();if(tri==='dim')r+='°';if(tri==='aug')r+='+';
+  const acc=d-[0,2,4,5,7,9,11][i];r=(acc<0?'b':acc>0?'#':'')+r;return {c,r}})}
+function renderDia(){$('dia').innerHTML=diatonic().map((x,i)=>`<button data-d="${i}"><small>${esc(x.r)}</small><b>${esc(cname(x.c))}</b></button>`).join('')}
+function fillPads(){const a=diatonic(),nx=Math.min(7,+S.ext+1);const keep=S.ext;
+ a.forEach((x,i)=>S.pads[i]=x.c);S.pads[7]=Object.assign({},a[0].c,{oct:a[0].c.oct+1});
+ S.ext=nx;diatonic().forEach((x,i)=>S.pads[8+i]=x.c);S.ext=keep;S.pads[15]=mk(S.root,'sus4');renderAll()}
+
+/* ---------- UI: editor ---------- */
+function tgtGet(){return S.sel.t==='pad'?S.pads[S.sel.i]:S.seq.steps[S.sel.i]}
+function tgtSet(c){if(S.sel.t==='pad')S.pads[S.sel.i]=c;else S.seq.steps[S.sel.i]=c;renderAll()}
+function select(t,i){S.sel={t,i};renderPads();renderSteps();renderEd()}
+let pvSet=new Set();
+function renderEd(){const c=tgtGet();$('tgt').textContent=(S.sel.t==='pad'?'Pad ':'Step ')+(S.sel.i+1);
+ $('cname').textContent=c?cname(c):'Empty';const ev=c?voice(Object.assign({},c,{hum:0,curve:'flat'})):[];
+ $('cnotes').textContent=c?ev.map(e=>nm(e.n)+(e.b?'(bass)':'')).join('  '):'Pick a diatonic chord above, use Learn, or set a root and quality here.';
+ pvSet.forEach(n=>keyEl[n]&&keyEl[n].classList.remove('pv'));pvSet=new Set(ev.map(e=>e.n));pvSet.forEach(n=>keyEl[n]&&keyEl[n].classList.add('pv'));
+ const f=c||S.feel;$('eR').value=c?c.r:S.root;
+ $('eQ').innerHTML=(c&&!c.q?`<option value="">${esc(c.sx)} (scale stack)</option>`:c?'':'<option value="">—</option>')+Object.keys(Q).map(k=>`<option value="${esc(k)}">${esc(Q[k][0]||'maj')}</option>`).join('');
+ $('eQ').value=c&&c.q?c.q:'';$('eB').value=c&&c.bass!=null?c.bass:'';
+ $('eInv').value=f.inv;$('eV').value=f.voice;$('eO').value=f.oct;$('eD').value=f.dbl;$('eVel').value=f.vel;$('eC').value=f.curve;$('eS').value=f.strum;$('eDir').value=f.dir;$('eH').value=f.hum;
+ $('vVel').textContent=f.vel;$('vStr').textContent=f.strum+' ms/note';$('vHum').textContent=f.hum+' ms'}
+function edChange(e){let c=tgtGet();const id=e.target.id,v=e.target.value;
+ if(!c){if(id==='eQ'||id==='eR'){c=mk(+$('eR').value,$('eQ').value||'maj')}else{const k={eInv:'inv',eV:'voice',eO:'oct',eD:'dbl',eVel:'vel',eC:'curve',eS:'strum',eDir:'dir',eH:'hum'}[id];if(k)S.feel[k]=isNaN(+v)?v:+v;renderEd();save();return}}
+ else{c=Object.assign({},c);
+ if(id==='eR'){const d=+v-c.r;c.r=+v;if(c.bass!=null)c.bass=(c.bass+d+12)%12}
+ else if(id==='eQ'&&v){c.q=v;c.iv=Q[v][1].slice();c.sx=Q[v][0]}
+ else if(id==='eB')c.bass=v===''?null:+v;
+ else{const k={eInv:'inv',eV:'voice',eO:'oct',eD:'dbl',eVel:'vel',eC:'curve',eS:'strum',eDir:'dir',eH:'hum'}[id];if(k){c[k]=isNaN(+v)?v:+v;S.feel[k]=c[k]}}}
+ tgtSet(c);if(['eR','eQ','eB','eInv','eV','eO','eD'].includes(id))audition()}
+function audition(){const c=tgtGet();if(!c)return;trigOn('aud',voice(c));clearTimeout(audition.t);audition.t=setTimeout(()=>trigOff('aud'),900)}
+
+/* ---------- sequencer ---------- */
+const barQ=()=>S.seq.ts==='4/4'?4:3;
+const durQ=()=>{const d=DURQ[S.seq.dur];return d>0?d:-d*barQ()};
+const nSteps=()=>clamp(Math.round(S.seq.bars*barQ()/durQ()),1,128);
+function fitSteps(){const n=nSteps();S.seq.steps=S.seq.steps.slice(0,n);while(S.seq.steps.length<n)S.seq.steps.push(null)}
+function renderSteps(){fitSteps();const dq=durQ(),bq=barQ();
+ $('steps').innerHTML=S.seq.steps.map((c,i)=>{const q=i*dq,bar=Math.floor(q/bq)+1,beat=+(q%bq+1).toFixed(2),isBar=q%bq===0;
+  return `<div class="step${isBar?' bar':''}${S.sel.t==='step'&&S.sel.i===i?' sel':''}" data-s="${i}" role="button" tabindex="0"><span class="p">${i+1} · ${bar}.${beat}</span><span class="c">${esc(cname(c))||'<span style="color:var(--dim);font-weight:600;font-size:13px">rest</span>'}</span></div>`}).join('')}
+let playing=false,seqI=null,nextS=0,nextT=0;const seqVo=[];const tmo=[];
+function playSeq(){ensureCtx();stopSeq();if(!S.seq.steps.some(Boolean)){$('xMsg').textContent='Add chords to the sequencer first.';return}
+ playing=true;nextS=0;nextT=performance.now()+120;tick();seqI=setInterval(tick,25);$('bPlay').textContent='■ Stop';$('bPlay').classList.add('on')}
+function tick(){const ahead=performance.now()+160,ms=durQ()*60000/S.seq.bpm;
+ while(playing&&nextT<ahead){schedStep(nextS,nextT,ms);nextT+=ms;nextS++;
+  if(nextS>=S.seq.steps.length){if(S.seq.loop)nextS=0;else{const w=nextT-performance.now();clearInterval(seqI);seqI=null;tmo.push(setTimeout(stopSeq,w+50));break}}}}
+function schedStep(i,t,ms){const now=performance.now();tmo.push(setTimeout(()=>{document.querySelectorAll('.step.now').forEach(e=>e.classList.remove('now'));const el=document.querySelector(`.step[data-s="${i}"]`);if(el)el.classList.add('now')},Math.max(0,t-now)));
+ const c=S.seq.steps[i];if(!c)return;const off=t+ms*S.seq.gate/100;
+ voice(c).forEach(e=>{const on=t+e.t,of=Math.max(off,on+20),ch=chOf(e.b);mSend([0x90|ch,e.n,e.v],on);mSend([0x80|ch,e.n,0],of);
+  const vo=sOn(e.n,e.v,on);if(vo){sOff(vo,of);seqVo.push(vo);if(seqVo.length>256)seqVo.shift()}light(e.n,1,on);light(e.n,-1,of)})}
+function stopSeq(){if(!playing&&!seqI)return;playing=false;clearInterval(seqI);seqI=null;tmo.splice(0).forEach(clearTimeout);
+ if(mOut){try{mOut.clear&&mOut.clear()}catch(e){}[S.midi.ch-1,S.midi.bch-1].forEach(c=>mSend([0xB0|c,123,0]))}
+ const now=performance.now();seqVo.splice(0).forEach(v=>{v.done=false;sOff(v,now)});ltT.forEach(clearTimeout);ltT.clear();lit.clear();document.querySelectorAll('.lt,.step.now').forEach(k=>k.classList.remove('lt','now'));
+ $('bPlay').textContent='▶ Play';$('bPlay').classList.remove('on')}
+function loadTpl(k){const T=TPL[k];stopSeq();Object.assign(S.feel,{inv:0,oct:0,dir:'up'},T.feel);S.scale=T.sc;Object.assign(S.seq,{bpm:T.bpm,ts:T.ts,dur:T.dur,bars:T.bars});
+ const cs=T.ch.map(([d,q])=>mk(S.root+d,q));fitSteps();S.seq.steps=S.seq.steps.map((_,i)=>Object.assign({},cs[i%cs.length]));
+ cs.slice(0,4).forEach((c,i)=>S.pads[i]=Object.assign({},c));renderAll()}
+
+/* ---------- keyboard ---------- */
+const KB_LO=36,KB_HI=96;let learn=false;const latch=new Set();
+function renderKb(){const kb=$('kb');let h='',x=0;const blk=[1,3,6,8,10];
+ for(let n=KB_LO;n<=KB_HI;n++){if(blk.includes(n%12))h+=`<div class="kbk" data-n="${n}" style="left:${x*34-11}px"></div>`;else{h+=`<div class="kw" data-n="${n}">${n%12===0?'<span>'+esc(nm(n))+'</span>':''}</div>`;x++}}
+ kb.innerHTML=h;keyEl={};kb.querySelectorAll('[data-n]').forEach(el=>keyEl[+el.dataset.n]=el);
+ lit.forEach((c,n)=>keyEl[n]&&keyEl[n].classList.add('lt'));latch.forEach(n=>keyEl[n]&&keyEl[n].classList.add('lat'));pvSet.forEach(n=>keyEl[n]&&keyEl[n].classList.add('pv'))}
+function detect(notes){const s=[...notes].sort((a,b)=>a-b);const pcs=new Set(s.map(n=>n%12));if(pcs.size<3)return null;const bass=s[0]%12;let best=null;
+ for(const r of pcs)for(const k in Q){const qp=new Set(Q[k][1].map(i=>(i+r)%12));if([...pcs].some(p=>!qp.has(p)))continue;
+  const miss=[...qp].filter(p=>!pcs.has(p));let sc;if(!miss.length)sc=10;else if(miss.length===1&&miss[0]===(r+7)%12&&Q[k][1].length>=4)sc=7;else continue;
+  sc+=(r===bass?2:0)-Q[k][1].length*.01;if(!best||sc>best.sc)best={r,k,sc}}
+ return best?mk(best.r,best.k,{bass:best.r!==bass?bass:null}):null}
+let detC=null;
+function showDetect(){detC=detect(latch);document.querySelectorAll('.lat').forEach(k=>k.classList.remove('lat'));latch.forEach(n=>keyEl[n]&&keyEl[n].classList.add('lat'));
+ $('detName').textContent=detC?cname(detC):(latch.size?'?':'—');
+ $('detNotes').textContent=latch.size?[...latch].sort((a,b)=>a-b).map(nm).join('  ')+(detC?'':latch.size<3?' · need 3+ different notes':' · no match in chord library'):'Hold notes on your MIDI keyboard or click keys.'}
+
+/* ---------- MIDI file ---------- */
+const vlq=n=>{const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b};
+const u32=n=>[n>>>24&255,n>>>16&255,n>>>8&255,n&255],str=s=>[...s].map(c=>c.charCodeAt(0)&127);
+function trk(name,evs){evs.sort((a,b)=>a.t-b.t||a.o-b.o);const o=[0,0xFF,3,...vlq(name.length),...str(name)];let last=0;
+ evs.forEach(e=>{o.push(...vlq(e.t-last),...e.d);last=e.t});o.push(0,0xFF,0x2F,0);return [...str('MTrk'),...u32(o.length),...o]}
+function smf(tracks){const PPQ=480,us=Math.round(60000000/S.seq.bpm),[nu,de]=S.seq.ts.split('/').map(Number);
+ const t0=trk('ChordLab XT',[{t:0,o:0,d:[0xFF,0x51,3,us>>16&255,us>>8&255,us&255]},{t:0,o:0,d:[0xFF,0x58,4,nu,Math.log2(de),de===8?36:24,8]}]);
+ const all=[t0,...tracks];return new Uint8Array([...str('MThd'),0,0,0,6,0,1,0,all.length,PPQ>>8,PPQ&255,...all.flat()])}
+function buildEvents(split){const PPQ=480,sT=durQ()*PPQ,tk=ms=>Math.round(ms/1000*S.seq.bpm/60*PPQ),gate=Math.round(sT*S.seq.gate/100);const ch=[],bs=[];
+ S.seq.steps.forEach((c,i)=>{if(!c)return;const st=i*sT,ev=voice(c);let hasB=false;
+  ev.forEach(e=>{const on=st+tk(e.t),of=Math.max(st+gate,on+10),isB=split&&e.b;if(isB)hasB=true;const cc=chOf(e.b&&split);
+   (isB?bs:ch).push({t:on,o:1,d:[0x90|cc,e.n,e.v]},{t:of,o:0,d:[0x80|cc,e.n,0]})});
+  if(split&&!hasB){let n=36+(c.bass!=null?c.bass:c.r)+12*c.oct;if(n>43+12*c.oct)n-=12;const cc=chOf(true);bs.push({t:st,o:1,d:[0x90|cc,n,clamp(c.vel,1,127)]},{t:st+gate,o:0,d:[0x80|cc,n,0]})}});
+ return {ch,bs}}
+function exportMidi(){fitSteps();if(!S.seq.steps.some(Boolean)){$('xMsg').textContent='Nothing to export — the sequencer is empty.';return}
+ const f=$('xFmt').value,base=($('xName').value||'ChordLab-Progression').replace(/[^\w\- ]+/g,'').trim()||'ChordLab-Progression';
+ if(f==='one'){const {ch}=buildEvents(false);saveFiles([{name:base+'.mid',data:smf([trk('Chords',ch)])}])}
+ else{const {ch,bs}=buildEvents(true);if(f==='two')saveFiles([{name:base+'.mid',data:smf([trk('Chords',ch),trk('Bass',bs)])}]);
+  else saveFiles([{name:base+' Chords.mid',data:smf([trk('Chords',ch)])},{name:base+' Bass.mid',data:smf([trk('Bass',bs)])}])}}
+
+/* ---------- files ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=b=>{let c=~0;for(const x of b)c=CRC[(c^x)&255]^(c>>>8);return (~c)>>>0};
+function zip(files){const le=(n,b)=>Array.from({length:b},(_,i)=>n>>>(8*i)&255);const parts=[],cd=[];let off=0;
+ files.forEach(f=>{const nmB=new TextEncoder().encode(f.name),d=f.data,c=crc(d);
+  const h=[...le(0x04034b50,4),...le(20,2),0,0,0,0,0,0,...le(33,2),...le(c,4),...le(d.length,4),...le(d.length,4),...le(nmB.length,2),0,0,...nmB];
+  cd.push(...le(0x02014b50,4),...le(20,2),...le(20,2),0,0,0,0,0,0,...le(33,2),...le(c,4),...le(d.length,4),...le(d.length,4),...le(nmB.length,2),0,0,0,0,0,0,0,0,0,0,0,0,...le(off,4),...nmB);
+  parts.push(new Uint8Array(h),d);off+=h.length+d.length});
+ const end=[...le(0x06054b50,4),0,0,0,0,...le(files.length,2),...le(files.length,2),...le(cd.length,4),...le(off,4),0,0];
+ return new Blob([...parts,new Uint8Array(cd),new Uint8Array(end)])}
+let DL=null;const inClaude=!!(window.claude&&typeof window.claude.use==='function');
+if(inClaude)window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{});
+async function saveFiles(files){const msg=$(files[0].name.endsWith('.json')?'bkMsg':'xMsg');
+ if(!inClaude){files.forEach((f,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([f.data],{type:f.name.endsWith('.json')?'application/json':'audio/midi'}));a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)},i*400));msg.textContent='Saved: '+files.map(f=>f.name).join(', ');return}
+ if(!DL){msg.textContent='Downloads are not available in this view. Open the offline ChordLab-XT.html to export.';return}
+ try{if(files.length===1&&files[0].name.endsWith('.json'))await DL.save({filename:files[0].name,data:files[0].data});
+  else{await DL.save({filename:files[0].name.replace(/( Chords)?\.mid$/,'')+'.zip',data:zip(files)});}
+  msg.textContent=files[0].name.endsWith('.json')?'Saved.':'Saved as .zip (this viewer blocks .mid). Unzip, then drag the .mid into Studio One. The offline file saves .mid directly.'}
+ catch(e){msg.textContent=e&&e.code==='declined'?'Save cancelled.':'Could not save here ('+(e&&e.code||'error')+'). Use the offline file.'}}
+
+/* ---------- persistence ---------- */
+let svT=null;function save(){clearTimeout(svT);svT=setTimeout(()=>{hist();try{localStorage.setItem('chordlabxt.session',JSON.stringify(S))}catch(e){}},250)}
+/* undo / redo: whole-project snapshots, recorded once per settled change */
+const UNDO=[],REDO=[];let lastSnap=null,restoring=false;
+const snapStr=()=>JSON.stringify(snapshot());
+function hist(){if(restoring)return;const now=snapStr();if(lastSnap!==null&&now!==lastSnap){UNDO.push(lastSnap);if(UNDO.length>100)UNDO.shift();REDO.length=0}lastSnap=now;histUI()}
+function histUI(){const u=document.getElementById('bUndo'),r=document.getElementById('bRedo');if(u){u.disabled=!UNDO.length;r.disabled=!REDO.length}}
+function restore(str){restoring=true;const sel=S.sel;applyBank(JSON.parse(str));if(sel.t==='pad'||sel.i<S.seq.steps.length){S.sel=sel;renderPads();renderSteps();renderEd()}lastSnap=snapStr();restoring=false;histUI()}
+function undo(){clearTimeout(svT);hist();if(!UNDO.length)return;REDO.push(lastSnap);restore(UNDO.pop());save()}
+function redo(){clearTimeout(svT);hist();if(!REDO.length)return;UNDO.push(lastSnap);restore(REDO.pop());save()}
+function resetAll(){stopSeq();clearTimeout(svT);hist();S.root=0;S.scale='major';S.ext=4;S.feel=JSON.parse(JSON.stringify(DEF.feel));S.seq=JSON.parse(JSON.stringify(DEF.seq));
+ S.pads=Array(16).fill(null);S.sel={t:'pad',i:0};fillPads();loadTpl('neo');S.seq.bpm=DEF.seq.bpm;renderAll()}
+function snapshot(){return {app:'ChordLab XT',v:1,root:S.root,scale:S.scale,ext:S.ext,naming:S.naming,feel:S.feel,pads:S.pads,seq:S.seq}}
+function applyBank(o){if(!o||typeof o!=='object')throw new Error('bad');stopSeq();
+ if(Number.isInteger(o.root))S.root=clamp(o.root,0,11);if(SC[o.scale])S.scale=o.scale;if(STACK[o.ext])S.ext=+o.ext;if(o.naming==='std'||o.naming==='s1')S.naming=o.naming;
+ if(o.feel){const f=san(Object.assign({r:0,iv:[0]},o.feel));if(f)['inv','voice','oct','dbl','vel','curve','strum','dir','hum'].forEach(k=>S.feel[k]=f[k])}
+ if(Array.isArray(o.pads))S.pads=Array.from({length:16},(_,i)=>san(o.pads[i]));
+ if(o.seq&&typeof o.seq==='object'){const q=o.seq;if([4,8,16,32].includes(+q.bars))S.seq.bars=+q.bars;if(['4/4','3/4','6/8'].includes(q.ts))S.seq.ts=q.ts;if(DURQ[q.dur])S.seq.dur=q.dur;
+  if(Number.isFinite(+q.bpm))S.seq.bpm=clamp(+q.bpm,30,300);if(Number.isFinite(+q.gate))S.seq.gate=clamp(+q.gate,50,100);S.seq.loop=!!q.loop;S.seq.steps=Array.isArray(q.steps)?q.steps.slice(0,128).map(san):[]}
+ S.sel={t:'pad',i:0};renderAll()}
+const banks=()=>{try{return JSON.parse(localStorage.getItem('chordlabxt.banks')||'{}')||{}}catch(e){return {}}};
+function renderBanks(){const b=banks();$('bkList').innerHTML=Object.keys(b).sort().map(k=>`<option>${esc(k)}</option>`).join('')||'<option value="">(none yet)</option>'}
+
+/* ---------- render + bind ---------- */
+function renderCtl(){$('root').value=S.root;$('scale').value=S.scale;$('ext').value=S.ext;$('naming').value=S.naming;$('xpose').checked=S.xpose;
+ $('bars').value=S.seq.bars;$('ts').value=S.seq.ts;$('dur').value=S.seq.dur;$('bpm').value=S.seq.bpm;$('gate').value=S.seq.gate;$('vGate').textContent=S.seq.gate+'%';$('loop').checked=S.seq.loop;
+ $('mCh').value=S.midi.ch;$('mBch').value=S.midi.bch;$('mMode').value=S.midi.mode;$('mBase').value=S.midi.base;$('vBase').textContent='('+nm(S.midi.base)+'–'+nm(S.midi.base+15)+')';
+ $('mThru').checked=S.midi.thru;$('mVel').checked=S.midi.useVel;$('sOn').checked=S.synth.on;$('sPre').value=S.synth.pre;$('sVol').value=S.synth.vol;$('xFmt').value=S.xFmt}
+function omniSplit(){S.midi.ch=1;S.midi.bch=2;S.feel.dbl=S.feel.dbl||1;[S.pads,S.seq.steps].forEach(a=>a.forEach((x,i)=>{if(x&&!x.dbl&&x.bass==null)a[i]=Object.assign({},x,{dbl:1})}));if(typeof renderCtl==='function'&&$('mCh').options.length)renderAll()}
+function renderAll(){renderCtl();renderDia();renderPads();renderSteps();renderKb();renderEd();save()}
+
+$('root').innerHTML=NN.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('eR').innerHTML=$('root').innerHTML;
+$('eB').innerHTML='<option value="">None</option>'+NN.map((n,i)=>`<option value="${i}">/${n}</option>`).join('');
+$('scale').innerHTML=Object.keys(SC).map(k=>`<option value="${k}">${SC[k][0]}</option>`).join('');
+$('mCh').innerHTML=$('mBch').innerHTML=Array.from({length:16},(_,i)=>`<option value="${i+1}">Ch ${i+1}</option>`).join('');
+$('tpl').innerHTML=Object.keys(TPL).map(k=>`<option value="${k}">${TPL[k].n}</option>`).join('');
+
+try{const s=JSON.parse(localStorage.getItem('chordlabxt.session')||'null');if(s){applyBank(s);if(s.midi)Object.assign(S.midi,s.midi);if(s.synth)Object.assign(S.synth,s.synth);if(s.xFmt)S.xFmt=s.xFmt;if(typeof s.xpose==='boolean')S.xpose=s.xpose;if(!(s.cfg>=2))omniSplit()}}catch(e){}
+S.cfg=2;
+if(!localStorage.getItem||!(()=>{try{return localStorage.getItem('chordlabxt.session')}catch(e){return null}})()){fillPads();loadTpl('neo')}
+
+const P=$('pads');
+const pPtr=new Map();
+P.addEventListener('pointerdown',e=>{const el=e.target.closest('.pad');if(!el)return;e.preventDefault();try{P.setPointerCapture(e.pointerId)}catch(x){}const i=+el.dataset.i;pPtr.set(e.pointerId,i);padDown(i)});
+['pointerup','pointercancel'].forEach(t=>P.addEventListener(t,e=>{const i=pPtr.get(e.pointerId);if(i!=null){pPtr.delete(e.pointerId);padUp(i)}}));
+P.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.i){e.preventDefault();e.stopPropagation();const i=+e.target.dataset.i;padDown(i);setTimeout(()=>padUp(i),400)}});
+$('dia').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;const x=diatonic()[+b.dataset.d];const old=tgtGet();
+ const c=Object.assign({},x.c);if(old)['inv','voice','oct','dbl','vel','curve','strum','dir','hum'].forEach(k=>c[k]=old[k]);tgtSet(c);audition()});
+$('steps').addEventListener('click',e=>{const el=e.target.closest('[data-s]');if(!el)return;const i=+el.dataset.s;
+ if(paint){S.seq.steps[i]=S.pads[S.lastPad]?Object.assign({},S.pads[S.lastPad]):null;select('step',i);save()}else select('step',i);audition()});
+$('steps').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.s)e.target.click()});
+let paint=false;$('bPaint').onclick=()=>{paint=!paint;$('bPaint').classList.toggle('on',paint)};
+$('ed').addEventListener('input',edChange);
+$('bAud').onclick=audition;let clip=null;$('bCopy').onclick=()=>{clip=tgtGet()?Object.assign({},tgtGet()):null};
+$('bPaste').onclick=()=>{if(clip)tgtSet(Object.assign({},clip))};$('bClr').onclick=()=>tgtSet(null);
+$('bFeelAll').onclick=()=>{const c=tgtGet()||S.feel;const ks=['inv','voice','oct','dbl','vel','curve','strum','dir','hum'];ks.forEach(k=>S.feel[k]=c[k]);
+ [S.pads,S.seq.steps].forEach(a=>a.forEach((x,i)=>{if(x){a[i]=Object.assign({},x);ks.forEach(k=>a[i][k]=c[k])}}));renderAll()};
+$('root').onchange=e=>{const nr=+e.target.value,d=nr-S.root;S.root=nr;if(S.xpose&&d){const t=c=>c&&Object.assign({},c,{r:(c.r+d+12)%12,bass:c.bass==null?null:(c.bass+d+12)%12});S.pads=S.pads.map(t);S.seq.steps=S.seq.steps.map(t)}renderAll()};
+$('scale').onchange=e=>{S.scale=e.target.value;renderAll()};$('ext').onchange=e=>{S.ext=+e.target.value;renderAll()};
+$('naming').onchange=e=>{S.naming=e.target.value;renderAll()};$('xpose').onchange=e=>{S.xpose=e.target.checked;save()};
+$('bFill').onclick=fillPads;$('bClrPads').onclick=()=>{S.pads=Array(16).fill(null);renderAll()};
+['bars','ts','dur'].forEach(id=>$(id).onchange=e=>{S.seq[id]=id==='bars'?+e.target.value:e.target.value;stopSeq();renderAll()});
+$('bpm').onchange=e=>{S.seq.bpm=clamp(+e.target.value||90,30,300);e.target.value=S.seq.bpm;save()};
+$('gate').oninput=e=>{S.seq.gate=+e.target.value;$('vGate').textContent=S.seq.gate+'%';save()};$('loop').onchange=e=>{S.seq.loop=e.target.checked;save()};
+$('bPlay').onclick=()=>playing?stopSeq():playSeq();$('bPanic').onclick=panic;
+$('bFromPads').onclick=()=>{const src=S.pads.filter(Boolean);if(!src.length)return;fitSteps();S.seq.steps=S.seq.steps.map((_,i)=>Object.assign({},src[i%src.length]));renderAll()};
+$('bClrSteps').onclick=()=>{S.seq.steps=[];renderAll()};$('bTpl').onclick=()=>loadTpl($('tpl').value);
+const kb=$('kb');
+kb.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-n]');if(!el)return;e.preventDefault();const n=+el.dataset.n;ensureCtx();
+ if(learn){latch.has(n)?latch.delete(n):latch.add(n);showDetect();trigOn('k',[{n,v:96,t:0,b:false}]);setTimeout(()=>trigOff('k'),300);return}
+ try{kb.setPointerCapture(e.pointerId)}catch(x){}trigOn('k',[{n,v:100,t:0,b:false}])});
+['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,()=>{if(!learn)trigOff('k')}));
+$('bLearn').onclick=()=>{learn=!learn;$('bLearn').classList.toggle('on',learn);if(!learn){latch.clear()}showDetect()};
+$('bDetClr').onclick=()=>{latch.clear();showDetect()};
+$('bDetPad').onclick=()=>{if(!detC)return;const i=S.sel.t==='pad'?S.sel.i:S.lastPad;S.pads[i]=Object.assign({},detC);select('pad',i);save();audition()};
+$('bDetStep').onclick=()=>{if(!detC)return;if(S.sel.t!=='step'){$('detNotes').textContent='Select a step in the sequencer first.';return}S.seq.steps[S.sel.i]=Object.assign({},detC);renderSteps();renderEd();save();audition()};
+$('bMidi').onclick=midiInit;$('bSplit').onclick=()=>{omniSplit();renderAll();$('mWarn').textContent='Split on: chords → ch 1, bass → ch 2.'};$('mIn').onchange=bindPorts;$('mOut').onchange=bindPorts;
+$('mCh').onchange=e=>{S.midi.ch=+e.target.value;save()};$('mBch').onchange=e=>{S.midi.bch=+e.target.value;save()};
+$('mMode').onchange=e=>{S.midi.mode=e.target.value;save()};$('mBase').onchange=e=>{S.midi.base=clamp(+e.target.value||36,0,112);renderAll()};
+$('mThru').onchange=e=>{S.midi.thru=e.target.checked;save()};$('mVel').onchange=e=>{S.midi.useVel=e.target.checked;save()};
+$('sOn').onchange=e=>{S.synth.on=e.target.checked;if(!S.synth.on)[...live].forEach(v=>sOff(v,performance.now()));save()};
+$('sPre').onchange=e=>{S.synth.pre=e.target.value;save()};$('sVol').oninput=e=>{S.synth.vol=+e.target.value;setVol();save()};
+$('xFmt').onchange=e=>{S.xFmt=e.target.value;save()};$('bExport').onclick=exportMidi;
+$('bkSave').onclick=()=>{const n=$('bkName').value.trim();if(!n){$('bkMsg').textContent='Name the bank first.';return}const b=banks();b[n]=snapshot();
+ try{localStorage.setItem('chordlabxt.banks',JSON.stringify(b));$('bkMsg').textContent='Saved "'+n+'" in this browser.'}catch(e){$('bkMsg').textContent='Browser storage is unavailable — use Download .json.'}renderBanks();$('bkList').value=n};
+$('bkLoad').onclick=()=>{const n=$('bkList').value,b=banks();if(!b[n])return;applyBank(b[n]);$('bkName').value=n;$('bkMsg').textContent='Loaded "'+n+'".'};
+$('bkDel').onclick=()=>{const n=$('bkList').value,b=banks();if(!b[n])return;if($('bkDel').dataset.c!==n){$('bkDel').dataset.c=n;$('bkDel').textContent='Confirm delete';return}
+ delete b[n];$('bkDel').dataset.c='';$('bkDel').textContent='Delete';try{localStorage.setItem('chordlabxt.banks',JSON.stringify(b))}catch(e){}renderBanks();$('bkMsg').textContent='Deleted "'+n+'".'};
+$('bkDown').onclick=()=>saveFiles([{name:(($('bkName').value||'ChordLab Bank').replace(/[^\w\- ]+/g,'').trim()||'ChordLab Bank')+'.json',data:new TextEncoder().encode(JSON.stringify(snapshot(),null,1))}]);
+$('bkFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{applyBank(JSON.parse(t));$('bkName').value=f.name.replace(/\.json$/i,'');$('bkMsg').textContent='Imported '+f.name+'.'}).catch(()=>{$('bkMsg').textContent='That file is not a ChordLab bank.'});e.target.value=''};
+$('bGuide').onclick=()=>$('ov').classList.add('show');$('bGClose').onclick=()=>$('ov').classList.remove('show');
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')$('ov').classList.remove('show')});
+const typing=()=>{const a=document.activeElement;return a&&(a.tagName==='INPUT'&&!['checkbox','range'].includes(a.type)||a.tagName==='SELECT'||a.tagName==='TEXTAREA')};
+const downK=new Set();
+addEventListener('keydown',e=>{if(e.key==='Escape')$('ov').classList.remove('show');
+ if((e.ctrlKey||e.metaKey)&&!typing()){const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo();return}if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();redo();return}}
+ if(typing()||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code==='Space'){if(document.activeElement&&document.activeElement.tagName==='BUTTON')return;e.preventDefault();if(!e.repeat)playing?stopSeq():playSeq();return}
+ const i=KEYS.indexOf(e.code);if(i<0)return;e.preventDefault();if(e.repeat||downK.has(e.code))return;downK.add(e.code);padDown(i)});
+addEventListener('keyup',e=>{const i=KEYS.indexOf(e.code);if(i<0||!downK.has(e.code))return;downK.delete(e.code);padUp(i)});
+addEventListener('blur',()=>{downK.forEach(c=>padUp(KEYS.indexOf(c)));downK.clear()});
+addEventListener('pointerdown',ensureCtx,{once:true});
+
+renderAll();renderBanks();lastSnap=snapStr();histUI();
+$('bUndo').onclick=undo;addEventListener('pagehide',()=>{clearTimeout(svT);hist();try{localStorage.setItem('chordlabxt.session',JSON.stringify(S))}catch(e){}});$('bRedo').onclick=redo;
+$('bReset').onclick=()=>{const b=$('bReset');if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Confirm reset';b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>{b.dataset.c='';b.textContent='Reset';b.classList.remove('on')},3000);return}
+ clearTimeout(b._t);b.dataset.c='';b.textContent='Reset';b.classList.remove('on');resetAll()};
+if(S.midi.auto&&navigator.requestMIDIAccess&&!inClaude)midiInit();else if(inClaude)status('Preview mode · live MIDI needs the offline file in Chrome/Edge');
+}
+</script>
+</body>
+</html>

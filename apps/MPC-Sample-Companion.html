@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPC Sample PC Companion</title>
+<style>
+:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2b303b;--text:#e6e8ec;--dim:#9aa1ad;--accent:#ff5a1f;--onAccent:#111;
+  --input:#0f1218;--padBase:#22262f;--wave:#e6e8ec;--waveBg:#0b0d11;--marker:#ffd23f;--bezel:#e9e9e6;--lcdBg:#0b0b0b;--lcdFg:#e6e6e6;
+  --ok:#2ecc71;--warn:#f5b041;--bad:#e74c3c;--radius:10px;--padGap:10px;--padRadius:9px;--padsMax:520px;--fs:14px;--gap:18px;
+  --font:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:var(--fs)/1.45 var(--font)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:20}
+header h1{font-size:1.2em;margin:0}
+header h1 b{color:var(--accent)}
+.badge{font-size:11px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.badge.safe{border-color:var(--ok);color:var(--ok)}
+nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+nav a{color:var(--dim);text-decoration:none;padding:6px 10px;border-radius:6px}
+nav a:hover{background:var(--panel2);color:var(--text)}
+main{max-width:1400px;margin:0 auto;padding:var(--gap)}
+#sections{display:grid;gap:var(--gap)}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+section.card.collapsed>:not(h2){display:none}
+section.card.secdrop{outline:2px dashed var(--accent);outline-offset:3px}
+section.card>h2{margin:0 0 12px;font-size:1.07em;display:flex;align-items:center;gap:10px}
+section.card.collapsed>h2{margin:0}
+h2 .num{background:var(--accent);color:var(--onAccent);border-radius:6px;padding:1px 7px;font-size:12px}
+h2 .grip{cursor:grab;color:var(--dim);font-size:16px;padding:0 2px;user-select:none}
+h2 .collapse{margin-left:auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+[data-cols="stack"] .grid2{grid-template-columns:1fr}
+@media(max-width:980px){.grid2{grid-template-columns:1fr}nav a{display:none}}
+.sub{background:var(--panel2);border:1px solid var(--line);border-radius:calc(var(--radius) - 2px);padding:12px}
+.sub h3{margin:0 0 8px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{color:var(--dim);font-size:12px}
+input,select,textarea,button{font:inherit;font-size:.93em;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input[type=color]{padding:1px;width:38px;height:28px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent)}
+input[type=range]{accent-color:var(--accent);padding:0}
+input:focus,select:focus,textarea:focus,canvas:focus{outline:1px solid var(--accent)}
+textarea{width:100%;min-height:60px;resize:vertical}
+button{cursor:pointer;background:var(--panel2)}
+button:hover{border-color:var(--dim)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:600}
+button.small{padding:3px 8px;font-size:12px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:#555}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+/* Screen */
+.screenWrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.bezel{background:#05070a;border:10px solid var(--bezel);border-radius:14px;box-shadow:0 8px 30px #0006;width:100%;max-width:calc(320px * var(--scale,2) + 20px)}
+.viewport{position:relative;width:100%;aspect-ratio:320/240;background:#000;overflow:hidden;border-radius:3px}
+.viewport>*{position:absolute;inset:0;width:100%;height:100%;border:0}
+.viewport iframe{width:320px;height:240px;transform-origin:0 0}
+.viewport img{object-fit:contain;image-rendering:pixelated}
+.viewport canvas{image-rendering:pixelated}
+.hint{font-size:12px;color:var(--dim)}
+.checklist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.checklist li{display:flex;gap:8px;align-items:flex-start}
+.checklist input{margin-top:3px}
+/* Pads */
+.banks{display:flex;gap:4px;flex-wrap:wrap}
+.banks button{width:36px;font-weight:700;border-bottom:3px solid var(--bc)}
+.banks button.on{background:var(--bc);color:#111;border-color:var(--bc)}
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--padGap);max-width:var(--padsMax);user-select:none}
+.pad{position:relative;aspect-ratio:1;border-radius:var(--padRadius);background:var(--padBase);border:1px solid var(--line);cursor:pointer;
+  box-shadow:inset 0 0 0 2px var(--pc),inset 0 -6px 14px #0005;transition:transform .05s,box-shadow .08s;overflow:hidden;touch-action:none}
+.pad.filled{background:color-mix(in srgb,var(--pc) 22%,var(--padBase))}
+.pad.hit{transform:scale(.96);box-shadow:inset 0 0 0 2px var(--pc),0 0 22px var(--pc),inset 0 0 40px var(--pc)}
+.pad.drop{outline:2px dashed var(--accent);outline-offset:2px}
+.pad .pn{position:absolute;top:6px;left:8px;font-weight:700;font-size:13px}
+.pad .key{position:absolute;top:6px;right:8px;font:11px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.pad .note{position:absolute;bottom:22px;left:8px;font:11px var(--mono);color:var(--dim)}
+.pad .smp{position:absolute;bottom:6px;left:8px;right:8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad .snd{position:absolute;top:24px;left:8px;font-size:11px;color:var(--pc)}
+.pad .vel{position:absolute;bottom:0;left:0;height:3px;background:var(--pc);width:0}
+table{width:100%;border-collapse:collapse;font-size:.9em}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600}
+tr[draggable=true]{cursor:grab}
+tr.rowdrop td{border-top:2px solid var(--accent)}
+.mono{font-family:var(--mono)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:4px;border:1px solid var(--line)}
+.tag{font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.warn{color:var(--warn);border-color:var(--warn)}.tag.bad{color:var(--bad);border-color:var(--bad)}
+.log{font:11.5px var(--mono);background:var(--waveBg);border:1px solid var(--line);border-radius:6px;padding:8px;height:110px;overflow:auto;color:var(--dim);white-space:pre-wrap}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--dim)}
+.drop.over{border-color:var(--accent);color:var(--text)}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.formgrid>div{display:flex;flex-direction:column;gap:3px}
+pre.out{white-space:pre-wrap;font:12px var(--mono);background:var(--waveBg);border:1px solid var(--line);border-radius:6px;padding:10px;max-height:260px;overflow:auto}
+footer{color:var(--dim);font-size:12px;text-align:center;padding:20px}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel2)}
+/* Chop editor */
+.wavewrap{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--waveBg)}
+.wavewrap.over{outline:2px dashed var(--accent)}
+#ovw,#wave{display:block;width:100%}
+#ovw{border-bottom:1px solid var(--line);cursor:pointer}
+#wave{cursor:crosshair}
+.edinfo{display:flex;flex-wrap:wrap;gap:14px;font:12px var(--mono);color:var(--dim);margin:8px 0}
+.edinfo b{color:var(--text);font-weight:600}
+/* Skin drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:92vw;background:var(--panel);border-left:1px solid var(--line);z-index:30;
+  transform:translateX(100%);transition:transform .2s;overflow:auto;padding:16px;box-shadow:-10px 0 30px #0005}
+.drawer.open{transform:none}
+.drawer h3{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:16px 0 8px}
+.cgrid{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+.bgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;text-align:center}
+.bgrid input{width:100%}
+.seclist{display:grid;gap:6px}
+.seclist div{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.seclist span{flex:1}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);padding:8px 14px;border-radius:8px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>MPC Sample</b> PC Companion</h1>
+  <span class="badge safe" title="This app never writes firmware, NAND or rootfs">Non-destructive · no firmware writes</span>
+  <span class="badge" id="midiBadge">Web MIDI: checking…</span>
+  <nav><a href="#screen">Screen</a><a href="#deck">Pads</a><a href="#chop">Chop</a><a href="#queue">SD Queue</a>
+    <button id="skinBtn" class="small">🎨 Skin &amp; layout</button></nav>
+</header>
+
+<main><div id="sections">
+
+<!-- ============ SCREEN & CONNECTION ============ -->
+<section class="card" id="screen" data-sec="screen">
+  <h2><span class="grip" draggable="true" title="Drag to reorder">⠿</span><span class="num">1</span> Live Screen &amp; Connection <button class="small collapse">–</button></h2>
+  <div class="grid2">
+    <div class="screenWrap">
+      <div class="bezel" id="bezel"><div class="viewport" id="viewport"></div></div>
+      <div class="row">
+        <label>Scale</label>
+        <select id="scaleSel"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select>
+        <label>Source</label>
+        <select id="srcMode">
+          <option value="demo">Offline preview (demo)</option>
+          <option value="page">Remote Screen page (iframe)</option>
+          <option value="image">Image / MJPEG stream URL</option>
+          <option value="file">Local screenshot file</option>
+        </select>
+        <input type="file" id="shotFile" accept="image/*" hidden>
+        <button class="small" id="fullBtn">Fullscreen</button>
+      </div>
+      <p class="hint" id="srcHint"></p>
+    </div>
+    <div style="display:grid;gap:12px;align-content:start">
+      <div class="sub">
+        <h3>Connection</h3>
+        <div class="row">
+          <input id="hostUrl" style="flex:1;min-width:200px" spellcheck="false">
+          <select id="hostPreset"><option value="">Presets…</option><option>http://mpc-sample.local</option><option>http://192.168.155.1</option></select>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label>Stream path</label>
+          <input id="streamPath" style="flex:1" placeholder="optional, e.g. /screen.mjpeg (firmware-dependent)">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" id="connectBtn">Connect</button>
+          <button id="probeBtn">Probe</button>
+          <button id="openTabBtn">Open in new tab</button>
+          <span class="status"><span class="dot" id="connDot"></span><span id="connText">Not connected</span></span>
+        </div>
+        <p class="hint">Probe uses a no-cors request: it tells “host answered” from “unreachable”, not what the page contains. If the device page blocks embedding, use <b>Open in new tab</b>.</p>
+      </div>
+      <div class="sub">
+        <h3>Setup checklist</h3>
+        <ul class="checklist" id="checklist"></ul>
+        <div class="row" style="margin-top:8px"><button class="small" id="resetChecks">Reset</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PAD & CONTROL DECK ============ -->
+<section class="card" id="deck" data-sec="deck">
+  <h2><span class="grip" draggable="true" title="Drag to reorder">⠿</span><span class="num">2</span> Interactive Pad &amp; Control Deck <button class="small collapse">–</button></h2>
+  <div class="grid2">
+    <div style="display:grid;gap:12px;align-content:start">
+      <div class="row"><label>Bank</label><div class="banks" id="banks"></div>
+        <label style="margin-left:auto"><input type="checkbox" id="monitor" checked> Play sounds locally</label></div>
+      <div class="pads" id="pads"></div>
+      <p class="hint">Click pads (velocity = vertical position) or keys <kbd>1</kbd>–<kbd>4</kbd> / <kbd>Q</kbd>–<kbd>R</kbd> / <kbd>A</kbd>–<kbd>F</kbd> / <kbd>Z</kbd>–<kbd>V</kbd>; <kbd>←</kbd><kbd>→</kbd> bank.
+        <b>Drag &amp; drop:</b> drop audio files on a pad to assign · drag a pad onto another to swap · drag queue rows onto pads · hover a bank button while dragging to switch bank · double-click a pad to chop it.</p>
+    </div>
+    <div style="display:grid;gap:12px;align-content:start">
+      <div class="sub">
+        <h3>MIDI output</h3>
+        <div class="row">
+          <select id="midiOut" style="flex:1;min-width:180px"><option value="">— no output —</option></select>
+          <button class="small" id="midiRescan">Rescan</button>
+        </div>
+        <div class="formgrid" style="margin-top:8px">
+          <div><label>Channel</label><select id="midiCh"></select></div>
+          <div><label>Note map</label><select id="noteMap"><option value="chromatic">Chromatic (base + bank×16)</option><option value="mpc">MPC classic (bank A layout)</option></select></div>
+          <div><label>Base note</label><input id="baseNote" type="number" min="0" max="127" value="36"></div>
+          <div><label>Velocity mode</label><select id="velMode"><option value="pos">Click position</option><option value="fixed">Fixed</option><option value="full">Full level (127)</option></select></div>
+          <div><label>Fixed velocity <span id="velVal">100</span></label><input id="velFixed" type="range" min="1" max="127" value="100"></div>
+          <div><label>Gate (ms, keys)</label><input id="gateMs" type="number" min="20" max="2000" value="150"></div>
+        </div>
+        <p class="hint">Note map must match the MPC Sample’s own MIDI settings (<b>SHIFT → MIDI CONFIG</b>). Verify incoming notes on the device first.</p>
+      </div>
+      <div class="sub">
+        <h3>Transport (MIDI realtime)</h3>
+        <div class="row"><button id="tPlay">▶ Start</button><button id="tCont">⏯ Continue</button><button id="tStop">■ Stop</button><button id="tPanic">Panic</button></div>
+        <p class="hint">Sends 0xFA/0xFB/0xFC. Works only if the MPC Sample receives MIDI transport.</p>
+      </div>
+      <div class="sub"><h3>MIDI log</h3><div class="log" id="midiLog"></div></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <div class="sub">
+      <h3>SHIFT shortcut reference</h3>
+      <table id="shiftTable"><thead><tr><th>Combo</th><th>Function</th><th>Use</th><th>Status</th></tr></thead><tbody></tbody></table>
+      <p class="hint">“Verify” rows come from the brief, not the manual — confirm on your firmware and edit <code>SHORTCUTS</code> in this file.</p>
+    </div>
+    <div class="sub">
+      <h3>Q-Link / parameter notes — <span id="qlBankLbl">Bank A</span></h3>
+      <div class="formgrid">
+        <div><label>Knob 1</label><input data-ql="k1" placeholder="e.g. Start point"></div>
+        <div><label>Knob 2</label><input data-ql="k2" placeholder="e.g. End point"></div>
+        <div><label>Knob 3</label><input data-ql="k3" placeholder="e.g. Filter cutoff"></div>
+        <div><label>Fader</label><input data-ql="fader" placeholder="e.g. Pad volume"></div>
+      </div>
+      <label style="display:block;margin-top:8px">Bank notes</label>
+      <textarea data-ql="notes" placeholder="FX chain, tuning, mute groups…"></textarea>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHOP EDITOR ============ -->
+<section class="card" id="chop" data-sec="chop">
+  <h2><span class="grip" draggable="true" title="Drag to reorder">⠿</span><span class="num">3</span> Waveform Chop Editor <button class="small collapse">–</button></h2>
+  <div class="row" style="margin-bottom:8px">
+    <select id="edItem" style="min-width:220px"></select>
+    <button id="edPlay" class="primary">▶ Play</button><button id="edStop">■ Stop</button>
+    <label><input type="checkbox" id="edLoop"> Loop</label>
+    <label><input type="checkbox" id="edSnap" checked> Snap to zero-crossing</label>
+    <button id="edFit" class="small">Fit</button><button id="edZoomTrim" class="small">Zoom to trim</button>
+    <button id="edZoomIn" class="small">＋</button><button id="edZoomOut" class="small">－</button>
+    <label style="margin-left:auto">Pad colour</label><input type="color" id="edColor">
+  </div>
+  <div class="wavewrap" id="waveWrap"><canvas id="ovw"></canvas><canvas id="wave" tabindex="0"></canvas></div>
+  <div class="edinfo" id="edInfo"></div>
+  <div class="grid2">
+    <div class="sub">
+      <h3>Chop</h3>
+      <div class="row"><label>Equal slices</label><input type="number" id="eqN" value="8" min="2" max="64" style="width:70px"><button id="eqBtn">Chop equal</button></div>
+      <div class="row" style="margin-top:8px"><label>Transient sensitivity</label><input type="range" id="trSens" min="1" max="100" value="50"><button id="trBtn">Chop transients</button></div>
+      <div class="row" style="margin-top:8px"><button id="clrSl">Clear slices</button><button id="resetTrim">Reset trim</button><button id="trimToSel">Trim to selected slice</button></div>
+    </div>
+    <div class="sub">
+      <h3>Render new files (originals untouched)</h3>
+      <div class="row"><label>Fade ms</label><input type="number" id="fadeMs" value="2" min="0" max="200" style="width:70px">
+        <label><input type="checkbox" id="normChk"> Normalize (−0.3 dB)</label>
+        <label>Bits</label><select id="outBits"><option value="src">Source (16/24)</option><option>16</option><option>24</option></select></div>
+      <div class="row" style="margin-top:8px"><button id="expTrim">Download trimmed WAV</button><button id="expZip">Download slices (.zip)</button><button id="slToPads" class="primary">Slices → pads</button></div>
+    </div>
+  </div>
+  <p class="hint"><b>Mouse:</b> drag the S / E flags to trim · double-click to add a chop · drag a chop marker to move it · right-click a marker to delete · click to audition from that point · click a slice region then Play to hear it · mouse wheel zooms · drag in the top overview to scroll.
+    <b>Keys</b> (waveform focused): <kbd>Space</kbd> play/stop · <kbd>C</kbd> chop at playhead · <kbd>Del</kbd> delete selected · <kbd>←</kbd><kbd>→</kbd> nudge (<kbd>Shift</kbd> ×10). Drop audio files on the waveform to load them.</p>
+</section>
+
+<!-- ============ SAMPLE PREP & SD QUEUE ============ -->
+<section class="card" id="queue" data-sec="queue">
+  <h2><span class="grip" draggable="true" title="Drag to reorder">⠿</span><span class="num">4</span> Sample Prep &amp; SD Card Queue Builder <button class="small collapse">–</button></h2>
+  <div class="grid2">
+    <div style="display:grid;gap:12px;align-content:start">
+      <div class="drop" id="drop">Drop audio files, a plan .json or a backup .zip here or anywhere on the page — or <a href="#" id="pickLink" style="color:var(--accent)">browse</a>. WAV / AIFF / FLAC headers are read locally. Nothing is uploaded.
+        <input type="file" id="audioPick" multiple accept=".wav,.aif,.aiff,.flac,.mp3,.ogg,.json,.zip" hidden></div>
+      <div class="sub">
+        <h3>Add / edit entry</h3>
+        <div class="formgrid">
+          <div style="grid-column:span 2"><label>Filename</label><input id="fName" placeholder="kick_dusty.wav"></div>
+          <div><label>Bank</label><select id="fBank"></select></div>
+          <div><label>Pad</label><select id="fPad"></select></div>
+          <div><label>Bit depth</label><select id="fBits"><option value="">?</option><option>16</option><option>24</option><option>32</option><option>8</option></select></div>
+          <div><label>Sample rate</label><select id="fRate"><option value="">?</option><option>44100</option><option>48000</option><option>96000</option><option>22050</option><option>88200</option><option>192000</option></select></div>
+          <div><label>Channels</label><select id="fCh"><option value="">?</option><option value="1">Mono</option><option value="2">Stereo</option></select></div>
+          <div><label>Category</label><input id="fCat" placeholder="Drums/Kicks"></div>
+          <div style="grid-column:1/-1"><label>Chop / trim notes</label><input id="fNotes" placeholder="Trim 120ms silence, chop 4 slices @ transient, loop off"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="primary" id="addBtn">Add to queue</button><button id="clearForm">Clear</button><span class="hint" id="formMsg"></span></div>
+      </div>
+    </div>
+    <div style="display:grid;gap:12px;align-content:start">
+      <div class="sub">
+        <h3>Project / folder plan</h3>
+        <div class="formgrid">
+          <div style="grid-column:span 2"><label>Project name</label><input id="projName" value="MyBeat"></div>
+          <div><label>Rename on copy</label><select id="renameMode"><option value="prefix">A01_name.wav</option><option value="keep">Keep original</option></select></div>
+          <div><label>Folder layout</label><select id="layoutMode"><option value="bank">Samples/Project/Bank_X</option><option value="cat">Samples/Project/Category</option><option value="flat">Samples/Project</option></select></div>
+        </div>
+      </div>
+      <div class="sub">
+        <h3>Export</h3>
+        <div class="row">
+          <button id="expJson">Download JSON</button><button id="expMd">Download Markdown checklist</button><button id="expPlan">Download folder plan (.txt)</button>
+          <button id="expAll">Download all sounds (.zip, renamed)</button>
+          <button id="bakBtn" class="primary" title="Queue, chops, sounds, skin, notes — for moving to another PC">Backup everything (.zip)</button>
+          <button id="resBtn" title="Merges a backup .zip into this browser">Restore backup</button><input type="file" id="resFile" accept=".zip" hidden>
+          <button id="impJsonBtn">Import JSON</button><input type="file" id="impJson" accept=".json" hidden><button id="copyMd">Copy Markdown</button>
+        </div>
+        <pre class="out" id="preview"></pre>
+      </div>
+    </div>
+  </div>
+  <div class="sub" style="margin-top:16px;overflow:auto">
+    <h3>Queue <span id="qCount"></span> <span class="hint" style="text-transform:none;letter-spacing:0">— drag rows to reorder or onto a pad</span></h3>
+    <table id="qTable"><thead><tr><th>#</th><th>File</th><th>Target</th><th>Fmt</th><th>Bits</th><th>Rate</th><th>Ch</th><th>Chop</th><th>Notes</th><th>Check</th><th></th></tr></thead><tbody></tbody></table>
+  </div>
+</section>
+
+</div></main>
+
+<aside class="drawer" id="skinPanel" aria-label="Skin and layout">
+  <div class="row"><b style="font-size:15px">Skin &amp; layout</b><button class="small" id="skinClose" style="margin-left:auto">✕</button></div>
+  <h3>Preset</h3>
+  <div class="row"><select id="presetSel" style="flex:1"></select><button id="presetApply" class="primary small">Apply</button></div>
+  <h3>Colours</h3><div class="cgrid" id="colorGrid"></div>
+  <h3>Bank pad colours</h3><div class="bgrid" id="bankGrid"></div>
+  <h3>Layout</h3>
+  <div class="cgrid">
+    <label>Text size <span id="v_fs"></span></label><input type="range" data-k="fs" min="12" max="18">
+    <label>Corner radius <span id="v_radius"></span></label><input type="range" data-k="radius" min="0" max="20">
+    <label>Pad radius <span id="v_padRadius"></span></label><input type="range" data-k="padRadius" min="0" max="40">
+    <label>Pad gap <span id="v_padGap"></span></label><input type="range" data-k="padGap" min="2" max="24">
+    <label>Pad grid width <span id="v_padsMax"></span></label><input type="range" data-k="padsMax" min="320" max="760" step="10">
+    <label>Wave height <span id="v_waveH"></span></label><input type="range" data-k="waveH" min="140" max="420" step="10">
+    <label>Density</label><select data-s="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+    <label>Columns</label><select data-s="cols"><option value="auto">Side-by-side</option><option value="stack">Stacked</option></select>
+    <label>Font</label><select data-s="font"><option value="system">System</option><option value="mono">Monospace</option><option value="rounded">Rounded</option><option value="serif">Serif</option></select>
+  </div>
+  <h3>Sections (drag ⠿ headers too)</h3><div class="seclist" id="secList"></div>
+  <h3>Save</h3>
+  <div class="row"><button id="skinExp">Export skin</button><button id="skinImpBtn">Import skin</button><input type="file" id="skinImp" accept=".json" hidden><button id="skinReset">Reset</button></div>
+</aside>
+<div class="toast" id="toast"></div>
+
+<footer>Offline build — no internet needed. Runs entirely in your browser. It never flashes, patches or writes to MPC Sample firmware/NAND/rootfs — copies happen through your OS while the device is in SD Card Access mode. Chop renders are new files; source audio is never modified.</footer>
+
+<script>
+"use strict";
+/* ================= Config (edit to match your firmware) ================= */
+const BANKS="ABCDEFGH".split("");
+const FORMATS=["wav","mp3","aif","aiff","flac","ogg"];
+const OK_BITS=[16,24];
+const OK_RATES=[44100,48000,96000];
+const MPC_CLASSIC=[37,36,42,82,40,38,46,44,48,47,45,43,49,55,51,53];
+const KEYMAP={"z":1,"x":2,"c":3,"v":4,"a":5,"s":6,"d":7,"f":8,"q":9,"w":10,"e":11,"r":12,"1":13,"2":14,"3":15,"4":16};
+const SHORTCUTS=[
+  {combo:"SHIFT + Pad 16",fn:"PROJECT",use:"Project menu → SD Card Access (mount microSD on PC over USB-C)",verified:true},
+  {combo:"SHIFT + (see label)",fn:"INPUT CONFIG",use:"Input source / USB audio routing for sampling from PC",verified:false},
+  {combo:"SHIFT + (see label)",fn:"MIDI CONFIG",use:"MIDI channel, pad note map, clock/transport receive",verified:false},
+  {combo:"SHIFT + any control",fn:"Secondary function",use:"Hold SHIFT, then press the control; functions are printed below it",verified:true},
+];
+const CHECKLIST=[
+  "Update firmware via the official web updater (mpc-sample.local) — never a modified image",
+  "Connect MPC Sample to the PC with a data-capable USB-C cable and power it on",
+  "Remote screen: confirm your firmware offers it, then open http://mpc-sample.local or http://192.168.155.1",
+  "If mpc-sample.local won't load: power-cycle the unit while USB stays connected, then retry",
+  "SD Card Access: SHIFT + Pad 16 (PROJECT) → SD Card Access → drive mounts on PC",
+  "Copy files per the folder plan, then safely eject the drive before exiting SD Card Access",
+  "MIDI/Audio: exit SD Card Access; pick the MPC Sample MIDI port in the Pad Deck and test a pad",
+];
+const SECTION_TITLES={screen:"Live Screen",deck:"Pad Deck",chop:"Chop Editor",queue:"SD Queue"};
+
+/* ================= Utilities ================= */
+const store={get(k,d){try{const v=localStorage.getItem("mpcs."+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("mpcs."+k,JSON.stringify(v))}catch(e){}}};
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+const hasType=(e,t)=>[...(e.dataTransfer?.types||[])].includes(t);
+const extOf=f=>(String(f).split(".").pop()||"").toLowerCase();
+const AUDIO_EXT=["wav","aif","aiff","flac","mp3","ogg"];
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove("show"),2200);}
+// Hosted (claude.ai artifact) mode: downloads go through the platform's save dialog; .wav is wrapped in .zip (allowlist).
+const HOSTED=typeof window.claude!=="undefined";
+let dlCap=null;
+if(HOSTED){ (async()=>{ try{ dlCap=await window.claude.use("downloads"); }catch(e){} })(); }
+async function download(name,data,type){
+  let b=data instanceof Blob?data:new Blob([data],{type});
+  if(dlCap){
+    if(/\.wav$/i.test(name)){ b=makeZip([{name,data:new Uint8Array(await b.arrayBuffer())}]); name=name.replace(/\.wav$/i,".zip"); }
+    try{ await dlCap.save({filename:name,data:b}); toast("Saved "+name); }
+    catch(e){ toast(e&&e.code==="declined"?"Save cancelled":"Save unavailable here: "+((e&&(e.code||e.message))||"error")); }
+    return;
+  }
+  downloadAnchor(name,b);
+}
+function downloadAnchor(name,b){const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800);}
+const fmtT=(smp,sr)=>{const s=smp/sr;return s<60?s.toFixed(3)+"s":Math.floor(s/60)+":"+(s%60).toFixed(2).padStart(5,"0");};
+
+/* ================= State ================= */
+let state={bank:0,queue:store.get("queue",[]),checks:store.get("checks",{}),qlinks:store.get("qlinks",{})};
+state.queue.forEach(q=>{q.id ||= uid(); q.slices ||= [];});
+const saveQueue=()=>store.set("queue",state.queue);
+const byId=id=>state.queue.find(q=>q.id===id);
+
+/* ================= Skin ================= */
+const COLOR_KEYS=[["bg","Background"],["panel","Panel"],["panel2","Sub-panel"],["line","Borders"],["text","Text"],["dim","Dim text"],["accent","Accent"],["onAccent","Text on accent"],["input","Inputs"],["padBase","Pad base"],["wave","Waveform"],["waveBg","Wave background"],["marker","Chop markers"],["bezel","Screen bezel"],["lcdBg","LCD background"],["lcdFg","LCD text"]];
+const VIVID=["#ff5a1f","#1fa2ff","#2ecc71","#b06bff","#ffd23f","#ff4f9a","#20d3c2","#9be15d"];
+const PRESETS={
+  "MPC Classic":{bg:"#0f1115",panel:"#171a21",panel2:"#1e222b",line:"#2b303b",text:"#e6e8ec",dim:"#9aa1ad",accent:"#ff5a1f",onAccent:"#111111",input:"#0f1218",padBase:"#22262f",wave:"#e6e8ec",waveBg:"#0b0d11",marker:"#ffd23f",bezel:"#e9e9e6",lcdBg:"#0b0b0b",lcdFg:"#e6e6e6",banks:VIVID},
+  "Sample White":{bg:"#eceae4",panel:"#f8f7f3",panel2:"#ffffff",line:"#d5d2c8",text:"#1d1f23",dim:"#6b6f78",accent:"#e8501b",onAccent:"#ffffff",input:"#ffffff",padBase:"#e3e0d7",wave:"#2a2d33",waveBg:"#f1efe9",marker:"#1f7aff",bezel:"#fbfbf8",lcdBg:"#101214",lcdFg:"#f0f0f0",banks:["#e8501b","#1f7aff","#1faa59","#8e44ff","#d4a017","#e0357b","#0fa3a3","#6aa61a"]},
+  "Midnight":{bg:"#0b1020",panel:"#121a30",panel2:"#18223d",line:"#26335a",text:"#e2e8ff",dim:"#8c98bf",accent:"#5b8cff",onAccent:"#0b1020",input:"#0c1326",padBase:"#1a2442",wave:"#9fb8ff",waveBg:"#080d1a",marker:"#ff7ad9",bezel:"#2a3557",lcdBg:"#050914",lcdFg:"#9fb8ff",banks:["#5b8cff","#ff7ad9","#4be3c1","#b48cff","#ffd166","#ff6b6b","#5ad1ff","#a3e635"]},
+  "LCD Green":{bg:"#0d120d",panel:"#141c14",panel2:"#1a251a",line:"#2a3a2a",text:"#c9f5c0",dim:"#7fa57a",accent:"#7dff5a",onAccent:"#0d120d",input:"#0b100b",padBase:"#1c281c",wave:"#7dff5a",waveBg:"#081008",marker:"#e8ff5a",bezel:"#3a4a3a",lcdBg:"#9bbc0f",lcdFg:"#0f380f",banks:["#7dff5a","#e8ff5a","#5affc8","#b4ff5a","#5ad8ff","#ffe65a","#9aff9a","#d0ff7a"]},
+  "High Contrast":{bg:"#000000",panel:"#000000",panel2:"#0a0a0a",line:"#ffffff",text:"#ffffff",dim:"#d0d0d0",accent:"#ffff00",onAccent:"#000000",input:"#000000",padBase:"#111111",wave:"#ffffff",waveBg:"#000000",marker:"#00ffff",bezel:"#ffffff",lcdBg:"#000000",lcdFg:"#ffffff",banks:["#ffff00","#00ffff","#00ff00","#ff00ff","#ffffff","#ff8000","#80b0ff","#ff4040"]},
+};
+const LAYOUT_DEFAULT={fs:14,radius:10,padGap:10,padRadius:9,padsMax:520,waveH:220,density:"comfortable",cols:"auto",font:"system",order:["screen","deck","chop","queue"],hidden:[],collapsed:[]};
+const FONTS={system:"system-ui,-apple-system,Segoe UI,Roboto,sans-serif",mono:"ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",rounded:"ui-rounded,'SF Pro Rounded','Nunito','Varela Round',system-ui,sans-serif",serif:"Georgia,'Iowan Old Style',serif"};
+const freshSkin=()=>JSON.parse(JSON.stringify(Object.assign({},PRESETS["MPC Classic"],LAYOUT_DEFAULT)));
+let skin=Object.assign(freshSkin(),store.get("skin",{}));
+function normalizeSkin(){
+  Object.keys(SECTION_TITLES).forEach(k=>{if(!skin.order.includes(k))skin.order.push(k);});
+  skin.order=skin.order.filter(k=>SECTION_TITLES[k]);
+  if(!Array.isArray(skin.banks)||skin.banks.length!==8) skin.banks=[...VIVID];
+}
+const bankColor=b=>skin.banks[b]||VIVID[b];
+
+function applySkin(){
+  normalizeSkin();
+  const r=document.documentElement.style;
+  COLOR_KEYS.forEach(([k])=>r.setProperty("--"+k,skin[k]));
+  r.setProperty("--fs",skin.fs+"px"); r.setProperty("--radius",skin.radius+"px"); r.setProperty("--padGap",skin.padGap+"px");
+  r.setProperty("--padRadius",skin.padRadius+"px"); r.setProperty("--padsMax",skin.padsMax+"px");
+  r.setProperty("--gap",skin.density==="compact"?"10px":"18px"); r.setProperty("--font",FONTS[skin.font]||FONTS.system);
+  document.body.dataset.cols=skin.cols;
+  const host=$("#sections");
+  skin.order.forEach(id=>{const s=host.querySelector(`[data-sec="${id}"]`); if(s){host.appendChild(s); s.style.display=skin.hidden.includes(id)?"none":""; s.classList.toggle("collapsed",skin.collapsed.includes(id)); s.querySelector(".collapse").textContent=skin.collapsed.includes(id)?"+":"–";}});
+  let n=1; $$("#sections > section").forEach(s=>{ if(s.style.display!=="none") s.querySelector(".num").textContent=n++; });
+  store.set("skin",skin);
+  syncSkinPanel(); renderBanks(); renderPads(); drawEditor();
+}
+function buildSkinPanel(){
+  $("#presetSel").innerHTML=Object.keys(PRESETS).map(p=>`<option>${p}</option>`).join("");
+  $("#colorGrid").innerHTML=COLOR_KEYS.map(([k,l])=>`<label>${l}</label><input type="color" data-c="${k}">`).join("");
+  $("#bankGrid").innerHTML=BANKS.map((b,i)=>`<div><label>${b}</label><input type="color" data-bc="${i}"></div>`).join("");
+  $$("[data-c]").forEach(el=>el.oninput=()=>{skin[el.dataset.c]=el.value;applySkin();});
+  $$("[data-bc]").forEach(el=>el.oninput=()=>{skin.banks[+el.dataset.bc]=el.value;applySkin();});
+  $$("[data-k]").forEach(el=>el.oninput=()=>{skin[el.dataset.k]=+el.value;applySkin();});
+  $$("[data-s]").forEach(el=>el.onchange=()=>{skin[el.dataset.s]=el.value;applySkin();});
+  $("#presetApply").onclick=()=>{const p=PRESETS[$("#presetSel").value]; Object.assign(skin,JSON.parse(JSON.stringify(p))); applySkin(); toast("Preset applied: "+$("#presetSel").value);};
+  $("#skinBtn").onclick=()=>$("#skinPanel").classList.toggle("open");
+  $("#skinClose").onclick=()=>$("#skinPanel").classList.remove("open");
+  $("#skinExp").onclick=()=>download("mpc-sample-companion-skin.json",JSON.stringify(skin,null,2),"application/json");
+  $("#skinImpBtn").onclick=()=>$("#skinImp").click();
+  $("#skinImp").onchange=async e=>{const f=e.target.files[0]; if(!f)return; try{const d=JSON.parse(await f.text()); skin=Object.assign(freshSkin(),d); applySkin(); toast("Skin imported");}catch(err){toast("Skin import failed: "+err.message);} e.target.value="";};
+  $("#skinReset").onclick=()=>{skin=freshSkin();applySkin();toast("Skin reset");};
+}
+function syncSkinPanel(){
+  $$("[data-c]").forEach(el=>el.value=skin[el.dataset.c]);
+  $$("[data-bc]").forEach(el=>el.value=skin.banks[+el.dataset.bc]);
+  $$("[data-k]").forEach(el=>{el.value=skin[el.dataset.k]; const v=$("#v_"+el.dataset.k); if(v) v.textContent=skin[el.dataset.k]+"px";});
+  $$("[data-s]").forEach(el=>el.value=skin[el.dataset.s]);
+  $("#secList").innerHTML=skin.order.map((id,i)=>`<div><input type="checkbox" data-show="${id}" ${skin.hidden.includes(id)?"":"checked"}><span>${SECTION_TITLES[id]}</span>
+    <button class="small" data-mv="${i}" data-d="-1" ${i?"":"disabled"}>↑</button><button class="small" data-mv="${i}" data-d="1" ${i<skin.order.length-1?"":"disabled"}>↓</button></div>`).join("");
+  $$("[data-show]").forEach(el=>el.onchange=()=>{const id=el.dataset.show; skin.hidden=skin.hidden.filter(x=>x!==id); if(!el.checked) skin.hidden.push(id); applySkin();});
+  $$("[data-mv]").forEach(el=>el.onclick=()=>{const i=+el.dataset.mv,j=i+ +el.dataset.d; [skin.order[i],skin.order[j]]=[skin.order[j],skin.order[i]]; applySkin();});
+}
+// Section drag-reorder + collapse
+$$("#sections > section").forEach(sec=>{
+  const id=sec.dataset.sec;
+  sec.querySelector(".grip").addEventListener("dragstart",e=>{e.dataTransfer.setData("application/x-mpcs-sec",id);e.dataTransfer.effectAllowed="move";});
+  sec.addEventListener("dragover",e=>{if(hasType(e,"application/x-mpcs-sec")){e.preventDefault();sec.classList.add("secdrop");}});
+  sec.addEventListener("dragleave",e=>{if(!sec.contains(e.relatedTarget))sec.classList.remove("secdrop");});
+  sec.addEventListener("drop",e=>{
+    if(!hasType(e,"application/x-mpcs-sec")) return;
+    e.preventDefault();e.stopPropagation();sec.classList.remove("secdrop");
+    const from=e.dataTransfer.getData("application/x-mpcs-sec"); if(from===id) return;
+    const r=sec.getBoundingClientRect(), after=e.clientY>r.top+r.height/2;
+    skin.order=skin.order.filter(x=>x!==from); const at=skin.order.indexOf(id)+(after?1:0); skin.order.splice(at,0,from); applySkin();
+  });
+  sec.querySelector(".collapse").onclick=()=>{skin.collapsed=skin.collapsed.includes(id)?skin.collapsed.filter(x=>x!==id):[...skin.collapsed,id]; applySkin();};
+});
+
+/* ================= 1. SCREEN & CONNECTION ================= */
+const vp=$("#viewport"), bezel=$("#bezel");
+let demoTimer=null, imgTimer=null;
+function setScale(){bezel.style.setProperty("--scale",$("#scaleSel").value);fitIframe();}
+function fitIframe(){const f=vp.querySelector("iframe"); if(f) f.style.transform=`scale(${vp.clientWidth/320})`;}
+new ResizeObserver(fitIframe).observe(vp);
+function setConn(cls,txt){$("#connDot").className="dot "+(cls||"");$("#connText").textContent=txt;}
+const baseUrl=()=>$("#hostUrl").value.trim().replace(/\/+$/,"");
+async function probe(){
+  const url=baseUrl(); if(!/^https?:\/\//.test(url)){setConn("bad","URL must start with http://");return false;}
+  setConn("warn","Probing…"); const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),3500);
+  try{await fetch(url+"/",{mode:"no-cors",cache:"no-store",signal:ctl.signal});setConn("ok","Host answered: "+url);return true;}
+  catch(e){setConn("bad",e.name==="AbortError"?"Timeout — host unreachable":"Unreachable (cable / mixed-content / mDNS)");return false;}
+  finally{clearTimeout(t);}
+}
+function clearViewport(){clearInterval(demoTimer);clearInterval(imgTimer);demoTimer=imgTimer=null;vp.innerHTML="";}
+const lastHit={};
+function startDemo(){
+  clearViewport(); const c=document.createElement("canvas"); c.width=320;c.height=240; vp.appendChild(c);
+  const g=c.getContext("2d"); let t=0;
+  const draw=()=>{ t++;
+    g.fillStyle=skin.lcdBg; g.fillRect(0,0,320,240);
+    g.fillStyle=skin.accent; g.fillRect(0,0,320,18);
+    g.fillStyle=skin.onAccent; g.font="bold 11px monospace"; g.fillText("MAIN · "+$("#projName").value.slice(0,14),6,13); g.fillText("BANK "+BANKS[state.bank],252,13);
+    g.strokeStyle=skin.lcdFg; g.beginPath();
+    for(let x=0;x<300;x++){const y=100+Math.sin((x+t*2)/9)*Math.exp(-x/140)*48*Math.sin(x/37+1); x?g.lineTo(10+x,y):g.moveTo(10,y);} g.stroke();
+    g.fillStyle=skin.accent; g.fillRect(10+((t*3)%300),40,1,120);
+    for(let i=0;i<16;i++){const r=3-Math.floor(i/4),col=i%4; g.fillStyle=lastHit[i]&&Date.now()-lastHit[i]<180?bankColor(state.bank):"#2a2a2a"; g.fillRect(14+col*20,172+r*15,16,11);}
+    g.fillStyle=skin.lcdFg; g.font="10px monospace"; g.fillText("OFFLINE PREVIEW",110,184); g.fillText("BPM 92.0   Q 1/16   SWING 54%",110,200); g.fillText("K1 START  K2 END  K3 TUNE",110,216);
+  };
+  draw(); demoTimer=setInterval(draw,50);
+  $("#srcHint").textContent="Demo mode renders a mock 320×240 UI so the app is testable without hardware.";
+}
+function startPage(){clearViewport();const f=document.createElement("iframe");f.src=baseUrl()+"/";f.title="MPC Sample remote screen";f.setAttribute("referrerpolicy","no-referrer");vp.appendChild(f);fitIframe();
+  $("#srcHint").textContent="Embedding the device page. Blank? It may forbid framing or need a different path — use “Open in new tab”.";}
+function startImage(){
+  clearViewport(); const p=$("#streamPath").value.trim();
+  if(!p){$("#srcHint").textContent="Enter a stream/image path first (only if your firmware or a read-only exporter provides one).";startDemo();return;}
+  const img=document.createElement("img"); img.alt="MPC Sample screen"; vp.appendChild(img);
+  const src=/^https?:/.test(p)?p:baseUrl()+(p.startsWith("/")?p:"/"+p);
+  img.onerror=()=>setConn("bad","Stream failed to load"); img.onload=()=>setConn("ok","Streaming");
+  if(/mjpe?g/i.test(src)) img.src=src; else {const tick=()=>img.src=src+(src.includes("?")?"&":"?")+"t="+Date.now(); tick(); imgTimer=setInterval(tick,500);}
+  $("#srcHint").textContent="Image mode: MJPEG streams natively; stills refresh every 500 ms.";
+}
+$("#shotFile").onchange=e=>{const f=e.target.files[0]; if(!f)return; clearViewport(); const img=document.createElement("img"); img.src=URL.createObjectURL(f); vp.appendChild(img); $("#srcHint").textContent="Showing local screenshot: "+f.name;};
+function applySource(){({demo:startDemo,page:startPage,image:startImage,file:()=>$("#shotFile").click()})[$("#srcMode").value]();}
+$("#srcMode").onchange=applySource; $("#scaleSel").onchange=setScale;
+$("#hostPreset").onchange=e=>{if(e.target.value){$("#hostUrl").value=e.target.value;store.set("host",e.target.value);} e.target.value="";};
+$("#hostUrl").onchange=e=>store.set("host",e.target.value.trim());
+$("#probeBtn").onclick=probe;
+$("#connectBtn").onclick=async()=>{const ok=await probe(); if(ok&&$("#srcMode").value==="demo") $("#srcMode").value=$("#streamPath").value.trim()?"image":"page"; if(ok) applySource();};
+$("#openTabBtn").onclick=()=>window.open(baseUrl()+"/","_blank","noopener");
+$("#fullBtn").onclick=()=>{try{bezel.requestFullscreen();}catch(e){}};
+$("#hostUrl").value=store.get("host","http://mpc-sample.local");
+function renderChecklist(){
+  $("#checklist").innerHTML=CHECKLIST.map((t,i)=>`<li><input type="checkbox" id="ck${i}" ${state.checks[i]?"checked":""}><label for="ck${i}" style="color:var(--text);font-size:13px">${esc(t)}</label></li>`).join("");
+  CHECKLIST.forEach((_,i)=>$("#ck"+i).onchange=e=>{state.checks[i]=e.target.checked;store.set("checks",state.checks);});
+}
+$("#resetChecks").onclick=()=>{state.checks={};store.set("checks",{});renderChecklist();};
+
+/* ================= Audio engine + storage ================= */
+let actx=null;
+function ensureCtx(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); return actx; }
+const audio=new Map(), peaksCache=new Map(), voices={};
+const idb={_db:null,
+  open(){ if(this._db) return Promise.resolve(this._db); return new Promise((res,rej)=>{ let r; try{r=indexedDB.open("mpcs-audio",1);}catch(e){return rej(e);} r.onupgradeneeded=()=>r.result.createObjectStore("files"); r.onsuccess=()=>res(this._db=r.result); r.onerror=()=>rej(r.error); }); },
+  async put(k,v){ try{const db=await this.open(); await new Promise((res,rej)=>{const t=db.transaction("files","readwrite"); t.objectStore("files").put(v,k); t.oncomplete=res; t.onerror=()=>rej(t.error);});}catch(e){} },
+  async get(k){ try{const db=await this.open(); return await new Promise((res,rej)=>{const r=db.transaction("files").objectStore("files").get(k); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);});}catch(e){return null;} },
+  async del(k){ try{const db=await this.open(); db.transaction("files","readwrite").objectStore("files").delete(k);}catch(e){} }};
+
+async function decodeInto(it,ab){
+  try{
+    const rate=Math.min(384000,Math.max(8000,+it.rate||48000));
+    const buf=await new OfflineAudioContext(1,1,rate).decodeAudioData(ab.slice(0));
+    audio.set(it.id,buf); peaksCache.delete(it.id);
+    if(!it.ch) it.ch=String(buf.numberOfChannels);
+    if(!it.trim||it.trim.e>buf.length||it.trim.s>=it.trim.e) it.trim={s:0,e:buf.length};
+    it.slices=(it.slices||[]).filter(s=>s>it.trim.s&&s<it.trim.e);
+    return true;
+  }catch(e){ return false; }
+}
+function regionOf(it){const b=audio.get(it.id); if(!b) return null; const t=it.trim||{s:0,e:b.length}; return {b,s:Math.max(0,t.s),e:Math.min(b.length,t.e)};}
+function playBuffer(b,s,e,gain=1,key,loop=false){
+  const c=ensureCtx(); if(key&&voices[key]){try{voices[key].stop();}catch(_){}}
+  const src=c.createBufferSource(); src.buffer=b; const g=c.createGain(); g.gain.value=gain; src.connect(g).connect(c.destination);
+  const sr=b.sampleRate;
+  if(loop){src.loop=true;src.loopStart=s/sr;src.loopEnd=e/sr;src.start(0,s/sr);} else src.start(0,s/sr,Math.max(.001,(e-s)/sr));
+  if(key) voices[key]=src; return src;
+}
+
+/* ---- header sniffing (WAV / AIFF / FLAC) ---- */
+function sniff(ab,name){
+  const ext=extOf(name), out={}, buf=new DataView(ab.slice(0,Math.min(ab.byteLength,256*1024)));
+  const str=(o,n)=>{let s="";for(let i=0;i<n&&o+i<buf.byteLength;i++)s+=String.fromCharCode(buf.getUint8(o+i));return s;};
+  try{
+    if(ext==="wav"&&str(0,4)==="RIFF"){ let o=12; while(o+8<=buf.byteLength){const id=str(o,4),sz=buf.getUint32(o+4,true); if(id==="fmt "){out.ch=String(buf.getUint16(o+10,true));out.rate=String(buf.getUint32(o+12,true));out.bits=String(buf.getUint16(o+22,true));break;} o+=8+sz+(sz&1);} }
+    else if((ext==="aif"||ext==="aiff")&&str(0,4)==="FORM"){ let o=12; while(o+8<=buf.byteLength){const id=str(o,4),sz=buf.getUint32(o+4,false); if(id==="COMM"){out.ch=String(buf.getUint16(o+8,false));out.bits=String(buf.getUint16(o+14,false));const e=buf.getUint16(o+16,false)&0x7fff,hi=buf.getUint32(o+18,false);out.rate=String(Math.round(hi*Math.pow(2,e-16383-31)));break;} o+=8+sz+(sz&1);} }
+    else if(ext==="flac"&&str(0,4)==="fLaC"){ const o=8,b10=buf.getUint8(o+10),b11=buf.getUint8(o+11),b12=buf.getUint8(o+12),b13=buf.getUint8(o+13); out.rate=String((b10<<12)|(b11<<4)|(b12>>4)); out.ch=String(((b12>>1)&7)+1); out.bits=String((((b12&1)<<4)|(b13>>4))+1); }
+  }catch(e){}
+  return out;
+}
+
+/* ---- file intake (all drop targets funnel here) ---- */
+function nextFreePad(bank,from=1){for(let p=from;p<=16;p++) if(!state.queue.some(q=>q.bank===bank&&+q.pad===p)) return String(p); return "";}
+async function addFiles(files,{bank=BANKS[state.bank],pad=null,open=false}={}){
+  files=[...files]; let added=[], skipped=0;
+  for(const f of files){
+    const ext=extOf(f.name);
+    if(ext==="json"){ await importPlanText(await f.text()); continue; }
+    if(ext==="zip"){ await restoreBackup(await f.arrayBuffer()); continue; }
+    if(!AUDIO_EXT.includes(ext)&&!(f.type||"").startsWith("audio/")){ skipped++; continue; }
+    const ab=await f.arrayBuffer(), meta=sniff(ab,f.name);
+    const it={id:uid(),file:f.name,bank,pad:"",bits:meta.bits||"",rate:meta.rate||"",ch:meta.ch||"",cat:"",notes:"",slices:[],size:f.size};
+    state.queue.push(it);
+    if(pad&&!added.length){ assignTo(it.id,bank,pad,false); } else it.pad=nextFreePad(bank);
+    await idb.put(it.id,ab);
+    if(!await decodeInto(it,ab)) it.notes=(it.notes?it.notes+" · ":"")+"browser could not decode audio";
+    added.push(it);
+  }
+  saveQueue(); renderQueue(); renderPads(); refreshEditorList();
+  if(added.length){ toast(`Added ${added.length} sound(s) to Bank ${bank}`+(skipped?` · skipped ${skipped} non-audio`:"")); if(open||!ed.id) openEditor(added[0].id,false); }
+  else if(skipped) toast(`Skipped ${skipped} non-audio file(s)`);
+  return added;
+}
+function assignTo(id,bank,pad,render=true){
+  const it=byId(id); if(!it) return;
+  const occ=state.queue.find(o=>o!==it&&o.bank===bank&&+o.pad===+pad);
+  if(occ){ occ.bank=it.pad?it.bank:occ.bank; occ.pad=it.pad||""; }
+  it.bank=bank; it.pad=String(pad);
+  if(render){ saveQueue(); renderQueue(); renderPads(); }
+}
+
+/* ================= 2. PAD & CONTROL DECK ================= */
+let midiAccess=null, midiOut=null;
+const logEl=$("#midiLog");
+function log(msg){logEl.textContent+=`[${new Date().toLocaleTimeString()}] ${msg}\n`;logEl.scrollTop=logEl.scrollHeight;}
+for(let c=1;c<=16;c++) $("#midiCh").insertAdjacentHTML("beforeend",`<option value="${c}" ${c===10?"selected":""}>${c}</option>`);
+function noteFor(pad){const b=state.bank,base=+$("#baseNote").value||0; return $("#noteMap").value==="mpc"?MPC_CLASSIC[pad-1]+b*16:base+b*16+(pad-1);}
+const NN="C C# D D# E F F# G G# A A# B".split(" ");
+const noteName=n=>n<0||n>127?"—":NN[n%12]+(Math.floor(n/12)-2);
+function send(bytes,label){ if(!midiOut){log("(no output) "+label);return;} try{midiOut.send(bytes);log(label);}catch(e){log("send error: "+e.message);} }
+function velocityFrom(ev,el){const m=$("#velMode").value; if(m==="full")return 127; if(m==="fixed"||!ev||ev.clientY==null)return +$("#velFixed").value; const r=el.getBoundingClientRect(); return Math.max(1,Math.min(127,Math.round((1-(ev.clientY-r.top)/r.height)*126)+1));}
+const padItem=(bank,pad)=>state.queue.find(q=>q.bank===bank&&+q.pad===+pad);
+function padOn(pad,vel){
+  const n=noteFor(pad), bank=BANKS[state.bank];
+  if(n>=0&&n<=127){const ch=(+$("#midiCh").value-1)&15; send([0x90|ch,n,vel],`NoteOn  ch${ch+1} ${noteName(n)} (${n}) vel ${vel}  ← ${bank}${String(pad).padStart(2,"0")}`);}
+  else log(`Pad ${pad}: note ${n} out of range`);
+  const it=padItem(bank,pad);
+  if(it&&$("#monitor").checked){const r=regionOf(it); if(r) playBuffer(r.b,r.s,r.e,vel/127,bank+pad);}
+  lastHit[pad-1]=Date.now();
+  const el=$(`.pad[data-pad="${pad}"]`); if(el){el.classList.add("hit"); el.querySelector(".vel").style.width=(vel/127*100)+"%";}
+}
+function padOff(pad){
+  const n=noteFor(pad); if(n>=0&&n<=127&&midiOut){const ch=(+$("#midiCh").value-1)&15; try{midiOut.send([0x80|ch,n,0]);}catch(e){}}
+  const el=$(`.pad[data-pad="${pad}"]`); if(el) el.classList.remove("hit");
+}
+function setBank(b){state.bank=(b+8)%8; renderBanks(); renderPads(); renderQL();}
+function renderBanks(){
+  const host=$("#banks"); if(!host) return;
+  host.innerHTML=BANKS.map((b,i)=>`<button class="${i===state.bank?"on":""}" data-b="${i}" style="--bc:${bankColor(i)}">${b}</button>`).join("");
+  host.querySelectorAll("button").forEach(x=>{
+    x.onclick=()=>setBank(+x.dataset.b);
+    x.ondragenter=e=>{ if(hasType(e,"Files")||hasType(e,"application/x-mpcs-item")){ e.preventDefault(); if(state.bank!==+x.dataset.b) setBank(+x.dataset.b); } };
+    x.ondragover=e=>{ if(hasType(e,"Files")||hasType(e,"application/x-mpcs-item")) e.preventDefault(); };
+  });
+}
+function renderPads(){
+  const host=$("#pads"); if(!host) return;
+  const keyOf=Object.fromEntries(Object.entries(KEYMAP).map(([k,v])=>[v,k]));
+  const order=[13,14,15,16,9,10,11,12,5,6,7,8,1,2,3,4], bank=BANKS[state.bank], bc=bankColor(state.bank);
+  host.innerHTML=order.map(p=>{
+    const n=noteFor(p), it=padItem(bank,p), col=it?(it.color||bc):`color-mix(in srgb, ${bc} 35%, var(--padBase))`;
+    const hasA=it&&audio.has(it.id);
+    return `<div class="pad ${it?"filled":""}" data-pad="${p}" style="--pc:${col}" ${it?`draggable="true" data-id="${it.id}"`:""} title="${it?esc(it.file)+" — drag to move, double-click to chop":"Empty — drop a sound here"}">
+      <span class="pn">${bank}${String(p).padStart(2,"0")}</span><span class="key">${keyOf[p].toUpperCase()}</span>
+      ${it?`<span class="snd">${hasA?"♪":"○"}${it.slices?.length?" ✂"+(it.slices.length+1):""}</span>`:""}
+      <span class="note">${noteName(n)} · ${n}</span><span class="smp">${it?esc(it.file):"<span style='opacity:.4'>—</span>"}</span><span class="vel"></span></div>`;
+  }).join("");
+  host.querySelectorAll(".pad").forEach(el=>{
+    const p=+el.dataset.pad;
+    el.onpointerdown=ev=>{ if(ev.button!==0) return; padOn(p,velocityFrom(ev,el)); };
+    el.onpointerup=el.onpointerleave=el.onpointercancel=()=>padOff(p);
+    el.ondblclick=()=>{ if(el.dataset.id) openEditor(el.dataset.id,true); };
+    el.ondragstart=e=>{ e.dataTransfer.setData("application/x-mpcs-item",el.dataset.id); e.dataTransfer.effectAllowed="move"; };
+    el.ondragover=e=>{ if(hasType(e,"Files")||hasType(e,"application/x-mpcs-item")){ e.preventDefault(); el.classList.add("drop"); } };
+    el.ondragleave=()=>el.classList.remove("drop");
+    el.ondrop=e=>{
+      el.classList.remove("drop"); e.preventDefault(); e.stopPropagation();
+      const id=e.dataTransfer.getData("application/x-mpcs-item");
+      if(id){ assignTo(id,BANKS[state.bank],p); toast(`Assigned to ${BANKS[state.bank]}${String(p).padStart(2,"0")}`); }
+      else if(e.dataTransfer.files.length) addFiles(e.dataTransfer.files,{bank:BANKS[state.bank],pad:p});
+    };
+  });
+}
+const held=new Set();
+const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||document.activeElement.id==="wave";
+document.addEventListener("keydown",ev=>{
+  if(typing()) return;
+  if(ev.key==="ArrowLeft"||ev.key==="ArrowRight"){ setBank(state.bank+(ev.key==="ArrowRight"?1:-1)); ev.preventDefault(); return; }
+  const p=KEYMAP[ev.key.toLowerCase()]; if(!p||ev.repeat||held.has(p)) return;
+  held.add(p); padOn(p,$("#velMode").value==="full"?127:+$("#velFixed").value);
+});
+document.addEventListener("keyup",ev=>{
+  const p=KEYMAP[ev.key.toLowerCase()]; if(!p||!held.has(p)) return;
+  const g=+$("#gateMs").value||0, t0=lastHit[p-1]||0;
+  setTimeout(()=>{padOff(p);held.delete(p);},Math.max(0,g-(Date.now()-t0)));
+});
+["#baseNote","#noteMap"].forEach(s=>$(s).onchange=renderPads);
+$("#velFixed").oninput=e=>$("#velVal").textContent=e.target.value;
+async function initMIDI(){
+  const badge=$("#midiBadge");
+  if(!navigator.requestMIDIAccess){badge.textContent="Web MIDI: unsupported (use Chrome/Edge)";log("Web MIDI not available. Pads still play local sounds.");return;}
+  try{ midiAccess=await navigator.requestMIDIAccess({sysex:false}); badge.textContent="Web MIDI: ready"; badge.classList.add("safe"); midiAccess.onstatechange=fillOutputs; fillOutputs(); }
+  catch(e){ badge.textContent="Web MIDI: permission denied"; log("MIDI access denied: "+e.message); }
+}
+function fillOutputs(){
+  if(!midiAccess) return; const sel=$("#midiOut"), prev=store.get("midiOut",""), outs=[...midiAccess.outputs.values()];
+  sel.innerHTML='<option value="">— no output —</option>'+outs.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join("");
+  const auto=outs.find(o=>o.id===prev)||outs.find(o=>/mpc/i.test(o.name));
+  midiOut=auto||null; if(auto) sel.value=auto.id;
+  log(`Outputs: ${outs.map(o=>o.name).join(", ")||"none"}`);
+}
+$("#midiOut").onchange=e=>{midiOut=midiAccess?midiAccess.outputs.get(e.target.value)||null:null;store.set("midiOut",e.target.value);log("Output → "+(midiOut?midiOut.name:"none"));};
+$("#midiRescan").onclick=()=>midiAccess?fillOutputs():initMIDI();
+$("#tPlay").onclick=()=>send([0xFA],"Start (0xFA)");
+$("#tCont").onclick=()=>send([0xFB],"Continue (0xFB)");
+$("#tStop").onclick=()=>send([0xFC],"Stop (0xFC)");
+$("#tPanic").onclick=()=>{ Object.values(voices).forEach(v=>{try{v.stop()}catch(_){}}); if(midiOut) for(let c=0;c<16;c++){try{midiOut.send([0xB0|c,123,0]);midiOut.send([0xB0|c,120,0]);}catch(e){}} log("Panic: all notes/sound off"); $$(".pad").forEach(p=>p.classList.remove("hit")); };
+function renderShortcuts(){ $("#shiftTable tbody").innerHTML=SHORTCUTS.map(s=>`<tr><td class="mono">${esc(s.combo)}</td><td><b>${esc(s.fn)}</b></td><td>${esc(s.use)}</td><td>${s.verified?'<span class="tag ok">manual</span>':'<span class="tag warn">verify</span>'}</td></tr>`).join(""); }
+function renderQL(){ const b=BANKS[state.bank]; $("#qlBankLbl").textContent="Bank "+b; const d=state.qlinks[b]||{}; $$("[data-ql]").forEach(el=>el.value=d[el.dataset.ql]||""); }
+$$("[data-ql]").forEach(el=>el.oninput=()=>{const b=BANKS[state.bank]; (state.qlinks[b] ||= {})[el.dataset.ql]=el.value; store.set("qlinks",state.qlinks);});
+
+/* ================= 3. CHOP EDITOR ================= */
+const ed={id:null,vs:0,ve:1,sel:-1,selRegion:-1,drag:null,down:null,cursor:0,src:null,t0:0,from:0,to:0,loop:false,raf:0};
+const wave=$("#wave"), ovw=$("#ovw");
+const curItem=()=>ed.id?byId(ed.id):null;
+const curBuf=()=>ed.id?audio.get(ed.id):null;
+function refreshEditorList(){
+  const sel=$("#edItem"), withA=state.queue.filter(q=>audio.has(q.id));
+  sel.innerHTML=(withA.length?"":'<option value="">— drop a sound to start —</option>')+withA.map(q=>`<option value="${q.id}">${q.pad?q.bank+String(q.pad).padStart(2,"0")+" · ":""}${esc(q.file)}</option>`).join("");
+  if(ed.id&&!audio.has(ed.id)) ed.id=null;
+  if(!ed.id&&withA.length) openEditor(withA[0].id,false); else { sel.value=ed.id||""; drawEditor(); }
+}
+function openEditor(id,scroll){
+  const b=audio.get(id); if(!b){toast("No audio loaded for this item — re-drop the file");return;}
+  stopEd(); ed.id=id; ed.vs=0; ed.ve=b.length; ed.sel=-1; ed.selRegion=-1; ed.cursor=byId(id).trim.s;
+  $("#edItem").value=id; $("#edColor").value=byId(id).color||bankColor(BANKS.indexOf(byId(id).bank)||0);
+  if(scroll){ skin.collapsed=skin.collapsed.filter(x=>x!=="chop"); skin.hidden=skin.hidden.filter(x=>x!=="chop"); applySkin(); $("#chop").scrollIntoView({behavior:"smooth",block:"start"}); }
+  drawEditor();
+}
+$("#edItem").onchange=e=>e.target.value&&openEditor(e.target.value,false);
+$("#edColor").oninput=e=>{const it=curItem(); if(!it) return; it.color=e.target.value; saveQueue(); renderPads(); renderQueue(); drawEditor();};
+
+function getPeaks(id,b){
+  if(peaksCache.has(id)) return peaksCache.get(id);
+  const B=256,n=Math.ceil(b.length/B),mn=new Float32Array(n),mx=new Float32Array(n),chs=[];
+  for(let c=0;c<Math.min(2,b.numberOfChannels);c++) chs.push(b.getChannelData(c));
+  for(let i=0;i<n;i++){let lo=1,hi=-1; const e=Math.min(b.length,(i+1)*B); for(const d of chs) for(let j=i*B;j<e;j++){const v=d[j]; if(v<lo)lo=v; if(v>hi)hi=v;} mn[i]=lo; mx[i]=hi;}
+  const p={B,mn,mx}; peaksCache.set(id,p); return p;
+}
+function minmax(b,pk,s0,s1){
+  s0=Math.max(0,Math.floor(s0)); s1=Math.min(b.length,Math.ceil(s1)); if(s1<=s0) s1=Math.min(b.length,s0+1);
+  let lo=1,hi=-1;
+  if(s1-s0>pk.B*2){ for(let i=Math.floor(s0/pk.B);i<Math.ceil(s1/pk.B)&&i<pk.mn.length;i++){ if(pk.mn[i]<lo)lo=pk.mn[i]; if(pk.mx[i]>hi)hi=pk.mx[i]; } }
+  else for(let c=0;c<Math.min(2,b.numberOfChannels);c++){ const d=b.getChannelData(c); for(let j=s0;j<s1;j++){ if(d[j]<lo)lo=d[j]; if(d[j]>hi)hi=d[j]; } }
+  return lo>hi?[0,0]:[lo,hi];
+}
+function sizeCanvas(c,h){const dpr=window.devicePixelRatio||1, w=Math.max(100,c.clientWidth); if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);} c.style.height=h+"px"; return dpr;}
+const bounds=it=>[it.trim.s,...[...it.slices].sort((a,b)=>a-b),it.trim.e];
+function drawEditor(){
+  if(!wave) return;
+  const dpr=sizeCanvas(wave,skin.waveH||220); sizeCanvas(ovw,36);
+  const g=wave.getContext("2d"), W=wave.width, H=wave.height, it=curItem(), b=curBuf();
+  g.fillStyle=skin.waveBg; g.fillRect(0,0,W,H);
+  const og=ovw.getContext("2d"); og.fillStyle=skin.waveBg; og.fillRect(0,0,ovw.width,ovw.height);
+  if(!it||!b){ g.fillStyle=skin.dim; g.font=`${14*dpr}px ${FONTS[skin.font]}`; g.textAlign="center"; g.fillText("Drop a sound here, double-click a pad, or pick a queue item",W/2,H/2); g.textAlign="left"; $("#edInfo").innerHTML=""; return; }
+  const pk=getPeaks(it.id,b), RUL=18*dpr, top=RUL, h=H-RUL, mid=top+h/2, span=ed.ve-ed.vs, sx=s=>(s-ed.vs)/span*W, sr=b.sampleRate;
+  const bd=bounds(it);
+  // slice region tint + selection
+  for(let i=0;i<bd.length-1;i++){ const x0=sx(bd[i]),x1=sx(bd[i+1]); if(x1<0||x0>W) continue;
+    g.fillStyle=i===ed.selRegion?hexA(skin.accent,.18):(i%2?hexA(skin.marker,.05):"transparent"); g.fillRect(x0,top,x1-x0,h);
+    g.fillStyle=skin.dim; g.font=`${11*dpr}px ${FONTS.mono}`; if(x1-x0>24*dpr) g.fillText(String(i+1),Math.max(x0,0)+4*dpr,top+14*dpr); }
+  // waveform
+  g.fillStyle=skin.wave;
+  for(let x=0;x<W;x++){ const [lo,hi]=minmax(b,pk,ed.vs+x/W*span,ed.vs+(x+1)/W*span); const y0=mid-hi*h/2*.95, y1=mid-lo*h/2*.95; g.fillRect(x,y0,1,Math.max(1,y1-y0)); }
+  g.fillStyle=hexA(skin.line,.8); g.fillRect(0,mid,W,1);
+  // outside-trim dim
+  g.fillStyle=hexA(skin.waveBg,.72);
+  const ts=sx(it.trim.s), te=sx(it.trim.e); if(ts>0) g.fillRect(0,top,ts,h); if(te<W) g.fillRect(te,top,W-te,h);
+  // ruler
+  g.fillStyle=skin.panel2; g.fillRect(0,0,W,RUL); g.fillStyle=skin.dim; g.font=`${10*dpr}px ${FONTS.mono}`;
+  const steps=[.0005,.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,30,60]; const pxPerSec=W/(span/sr); const st=steps.find(s=>s*pxPerSec>=80*dpr)||60;
+  for(let t=Math.ceil(ed.vs/sr/st)*st;t*sr<=ed.ve;t+=st){ const x=sx(t*sr); g.fillRect(x,RUL-5*dpr,1,5*dpr); g.fillText((st<.01?t.toFixed(4):st<1?t.toFixed(2):t.toFixed(0))+"s",x+3*dpr,11*dpr); }
+  // slice markers
+  [...it.slices].forEach((s,i)=>{ const x=sx(s); if(x<-5||x>W+5) return; const selected=ed.sel===i;
+    g.fillStyle=skin.marker; g.fillRect(x-(selected?1:0)*dpr,top,(selected?3:1)*dpr,h);
+    g.beginPath(); g.moveTo(x-6*dpr,top); g.lineTo(x+6*dpr,top); g.lineTo(x,top+9*dpr); g.closePath(); g.fill(); });
+  // trim flags
+  [["S",it.trim.s,-2],["E",it.trim.e,-3]].forEach(([l,s,k])=>{ const x=sx(s); if(x<-20||x>W+20) return;
+    g.fillStyle=skin.accent; g.fillRect(x-(ed.sel===k?1:0)*dpr,top,(ed.sel===k?3:2)*dpr,h);
+    const fw=14*dpr, fx=l==="S"?x:x-fw; g.fillRect(fx,H-16*dpr,fw,16*dpr); g.fillStyle=skin.onAccent; g.font=`bold ${11*dpr}px ${FONTS.mono}`; g.fillText(l,fx+3.5*dpr,H-4*dpr); });
+  // playhead
+  const px=sx(ed.cursor); if(px>=0&&px<=W){ g.fillStyle=skin.text; g.fillRect(px,top,1*dpr,h); }
+  // overview
+  const OW=ovw.width, OH=ovw.height; og.fillStyle=hexA(skin.wave,.6);
+  for(let x=0;x<OW;x++){ const [lo,hi]=minmax(b,pk,x/OW*b.length,(x+1)/OW*b.length); og.fillRect(x,OH/2-hi*OH/2,1,Math.max(1,(hi-lo)*OH/2)); }
+  og.fillStyle=hexA(skin.accent,.22); og.strokeStyle=skin.accent; og.lineWidth=dpr;
+  const vx0=ed.vs/b.length*OW, vx1=ed.ve/b.length*OW; og.fillRect(vx0,0,Math.max(2,vx1-vx0),OH); og.strokeRect(vx0+.5,.5,Math.max(2,vx1-vx0)-1,OH-1);
+  // info
+  const len=it.trim.e-it.trim.s;
+  $("#edInfo").innerHTML=`<span>File <b>${esc(it.file)}</b></span><span>Rate <b>${sr}</b></span><span>Ch <b>${b.numberOfChannels}</b></span>
+   <span>Start <b>${fmtT(it.trim.s,sr)}</b> (${it.trim.s})</span><span>End <b>${fmtT(it.trim.e,sr)}</b> (${it.trim.e})</span><span>Length <b>${fmtT(len,sr)}</b></span>
+   <span>Slices <b>${it.slices.length+1}</b></span>${ed.sel>=0?`<span>Selected chop <b>#${ed.sel+1}</b> @ ${fmtT(it.slices[ed.sel],sr)}</span>`:""}${ed.selRegion!=null&&ed.selRegion>=0?`<span>Region <b>${ed.selRegion+1}</b></span>`:""}`;
+}
+function hexA(hex,a){ const h=String(hex).replace("#",""); if(h.length<6) return hex; const n=parseInt(h.slice(0,6),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+function sampleAt(ev){ const r=wave.getBoundingClientRect(); return Math.round(ed.vs+(ev.clientX-r.left)/r.width*(ed.ve-ed.vs)); }
+function hitTest(ev){
+  const it=curItem(); if(!it) return null; const r=wave.getBoundingClientRect(), x=ev.clientX-r.left, spx=(ed.ve-ed.vs)/r.width, near=s=>Math.abs((s-ed.vs)/spx-x)<=6;
+  if(near(it.trim.s)) return -2; if(near(it.trim.e)) return -3;
+  let best=null,bd=7; it.slices.forEach((s,i)=>{const d=Math.abs((s-ed.vs)/spx-x); if(d<bd){bd=d;best=i;}}); return best;
+}
+function snap(s){
+  const b=curBuf(); if(!b||!$("#edSnap").checked) return Math.round(s);
+  const d=b.getChannelData(0), s0=Math.round(s);
+  for(let k=0;k<512;k++){ for(const j of [s0+k,s0-k]){ if(j>0&&j<b.length&&((d[j-1]<=0&&d[j]>0)||(d[j-1]>=0&&d[j]<0))) return j; } }
+  return s0;
+}
+function regionIndexAt(it,s){const bd=bounds(it); for(let i=0;i<bd.length-1;i++) if(s>=bd[i]&&s<bd[i+1]) return i; return -1;}
+function commitEdit(){ const it=curItem(); if(!it) return; it.slices.sort((a,b)=>a-b); saveQueue(); renderQueue(); renderPads(); drawEditor(); }
+wave.addEventListener("pointerdown",ev=>{
+  const it=curItem(); if(!it) return; wave.focus();
+  if(ev.button!==0) return;
+  const h=hitTest(ev);
+  if(h!=null){ ed.drag=h; ed.sel=h; wave.setPointerCapture(ev.pointerId); drawEditor(); return; }
+  ed.down={x:ev.clientX,s:sampleAt(ev)};
+});
+wave.addEventListener("pointermove",ev=>{
+  const it=curItem(); if(!it) return;
+  if(ed.drag==null){ wave.style.cursor=hitTest(ev)!=null?"ew-resize":"crosshair"; return; }
+  const b=curBuf(); let s=snap(Math.max(0,Math.min(b.length,sampleAt(ev))));
+  if(ed.drag===-2){ it.trim.s=Math.min(s,it.trim.e-64); it.slices=it.slices.filter(x=>x>it.trim.s); }
+  else if(ed.drag===-3){ it.trim.e=Math.max(s,it.trim.s+64); it.slices=it.slices.filter(x=>x<it.trim.e); }
+  else { it.slices[ed.drag]=Math.max(it.trim.s+1,Math.min(it.trim.e-1,s)); }
+  drawEditor();
+});
+wave.addEventListener("pointerup",ev=>{
+  const it=curItem(); if(!it) return;
+  if(ed.drag!=null){ const v=ed.drag>=0?it.slices[ed.drag]:null; ed.drag=null; commitEdit(); if(v!=null) ed.sel=it.slices.indexOf(v); drawEditor(); return; }
+  if(ed.down&&Math.abs(ev.clientX-ed.down.x)<4){
+    const s=ed.down.s; ed.sel=-1; ed.selRegion=regionIndexAt(it,s);
+    const bd=bounds(it), end=bd.find(x=>x>s)??it.trim.e;
+    edPlay(Math.max(0,s),end,false);
+  }
+  ed.down=null;
+});
+wave.addEventListener("dblclick",ev=>{
+  const it=curItem(); if(!it) return; const s=snap(sampleAt(ev));
+  if(s<=it.trim.s||s>=it.trim.e||it.slices.some(x=>Math.abs(x-s)<32)) return;
+  stopEd(); it.slices.push(s); commitEdit(); ed.sel=it.slices.indexOf(s); drawEditor();
+});
+wave.addEventListener("contextmenu",ev=>{ ev.preventDefault(); const it=curItem(); const h=hitTest(ev); if(it&&h!=null&&h>=0){ it.slices.splice(h,1); ed.sel=-1; commitEdit(); } });
+wave.addEventListener("wheel",ev=>{
+  const b=curBuf(); if(!b) return; ev.preventDefault();
+  const span=ed.ve-ed.vs;
+  if(ev.shiftKey||Math.abs(ev.deltaX)>Math.abs(ev.deltaY)){ const d=(ev.deltaX||ev.deltaY)/wave.clientWidth*span; panTo(ed.vs+d); return; }
+  const f=ev.deltaY<0?1/1.25:1.25, c=sampleAt(ev), ns=Math.max(64,Math.min(b.length,span*f));
+  ed.vs=c-(c-ed.vs)*ns/span; ed.ve=ed.vs+ns; panTo(ed.vs);
+},{passive:false});
+function panTo(vs){const b=curBuf(); const span=ed.ve-ed.vs; ed.vs=Math.max(0,Math.min(b.length-span,vs)); ed.ve=ed.vs+span; drawEditor();}
+function zoom(f){const b=curBuf(); if(!b) return; const c=(ed.vs+ed.ve)/2, ns=Math.max(64,Math.min(b.length,(ed.ve-ed.vs)*f)); ed.vs=c-ns/2; ed.ve=ed.vs+ns; panTo(ed.vs);}
+let ovDrag=false;
+const ovSeek=ev=>{const b=curBuf(); if(!b) return; const r=ovw.getBoundingClientRect(); const c=(ev.clientX-r.left)/r.width*b.length; panTo(c-(ed.ve-ed.vs)/2);};
+ovw.addEventListener("pointerdown",ev=>{ovDrag=true;ovw.setPointerCapture(ev.pointerId);ovSeek(ev);});
+ovw.addEventListener("pointermove",ev=>{if(ovDrag)ovSeek(ev);});
+ovw.addEventListener("pointerup",()=>ovDrag=false);
+wave.addEventListener("keydown",ev=>{
+  const it=curItem(), b=curBuf(); if(!it) return;
+  if(ev.code==="Space"){ ev.preventDefault(); ed.src?stopEd():$("#edPlay").click(); }
+  else if(ev.key.toLowerCase()==="c"){ const s=snap(ed.cursor); if(s>it.trim.s&&s<it.trim.e&&!it.slices.some(x=>Math.abs(x-s)<32)){ it.slices.push(s); commitEdit(); ed.sel=it.slices.indexOf(s); drawEditor(); } }
+  else if((ev.key==="Delete"||ev.key==="Backspace")&&ed.sel>=0){ ev.preventDefault(); it.slices.splice(ed.sel,1); ed.sel=-1; commitEdit(); }
+  else if(ev.key==="ArrowLeft"||ev.key==="ArrowRight"){
+    ev.preventDefault(); const step=Math.max(1,Math.round((ed.ve-ed.vs)/wave.clientWidth))*(ev.shiftKey?10:1)*(ev.key==="ArrowLeft"?-1:1);
+    if(ed.sel>=0) it.slices[ed.sel]=Math.max(it.trim.s+1,Math.min(it.trim.e-1,it.slices[ed.sel]+step));
+    else if(ed.sel===-2) it.trim.s=Math.max(0,Math.min(it.trim.e-64,it.trim.s+step));
+    else if(ed.sel===-3) it.trim.e=Math.min(b.length,Math.max(it.trim.s+64,it.trim.e+step));
+    commitEdit();
+  }
+});
+function edPlay(from,to,loop){
+  const b=curBuf(); if(!b) return; stopEd(); const c=ensureCtx();
+  ed.from=from; ed.to=to; ed.loop=loop; ed.t0=c.currentTime; ed.src=playBuffer(b,from,to,1,null,loop);
+  ed.src.onended=()=>{ if(!ed.loop){ ed.src=null; cancelAnimationFrame(ed.raf); drawEditor(); } };
+  const tick=()=>{ if(!ed.src) return; const el=(c.currentTime-ed.t0)*b.sampleRate, len=ed.to-ed.from;
+    ed.cursor=ed.from+(ed.loop?el%len:Math.min(el,len)); drawEditor(); ed.raf=requestAnimationFrame(tick); };
+  tick();
+}
+function stopEd(){ if(ed.src){try{ed.src.onended=null;ed.src.stop();}catch(_){} ed.src=null;} cancelAnimationFrame(ed.raf); }
+$("#edPlay").onclick=()=>{ const it=curItem(); if(!it) return; const bd=bounds(it);
+  if(ed.selRegion!=null&&ed.selRegion>=0&&ed.selRegion<bd.length-1) edPlay(bd[ed.selRegion],bd[ed.selRegion+1],$("#edLoop").checked);
+  else edPlay(it.trim.s,it.trim.e,$("#edLoop").checked); };
+$("#edStop").onclick=()=>{stopEd();drawEditor();};
+$("#edFit").onclick=()=>{const b=curBuf(); if(b){ed.vs=0;ed.ve=b.length;drawEditor();}};
+$("#edZoomTrim").onclick=()=>{const it=curItem(); if(it){const pad=(it.trim.e-it.trim.s)*.03; ed.vs=Math.max(0,it.trim.s-pad); ed.ve=Math.min(curBuf().length,it.trim.e+pad); drawEditor();}};
+$("#edZoomIn").onclick=()=>zoom(1/1.5); $("#edZoomOut").onclick=()=>zoom(1.5);
+$("#eqBtn").onclick=()=>{ const it=curItem(); if(!it) return; const n=Math.max(2,Math.min(64,+$("#eqN").value||8)), len=it.trim.e-it.trim.s;
+  it.slices=[]; for(let k=1;k<n;k++) it.slices.push(snap(it.trim.s+len*k/n)); ed.sel=-1; commitEdit(); toast(`${n} equal slices`); };
+$("#trBtn").onclick=()=>{
+  const it=curItem(), b=curBuf(); if(!it) return; const sens=+$("#trSens").value, hop=512, sr=b.sampleRate;
+  const chs=[]; for(let c=0;c<Math.min(2,b.numberOfChannels);c++) chs.push(b.getChannelData(c));
+  const E=[]; for(let i=it.trim.s;i+hop<=it.trim.e;i+=hop){ let e=0; for(const d of chs) for(let j=i;j<i+hop;j++) e+=d[j]*d[j]; E.push(e/hop); }
+  const maxE=Math.max(...E,1e-12), floor=maxE*Math.pow(10,-sens/25), ratio=1.4+(100-sens)/100*4, gap=Math.round(.08*sr/hop);
+  const out=[]; let last=-gap;
+  for(let i=4;i<E.length;i++){ const avg=(E[i-1]+E[i-2]+E[i-3]+E[i-4])/4+1e-12; if(E[i]>floor&&E[i]>avg*ratio&&i-last>=gap){ out.push(snap(it.trim.s+i*hop)); last=i; } }
+  it.slices=out.filter(s=>s>it.trim.s+hop&&s<it.trim.e-hop).slice(0,63); ed.sel=-1; commitEdit(); toast(`${it.slices.length+1} slices from transients`);
+};
+$("#clrSl").onclick=()=>{const it=curItem(); if(it){it.slices=[];ed.sel=-1;commitEdit();}};
+$("#resetTrim").onclick=()=>{const it=curItem(), b=curBuf(); if(it){it.trim={s:0,e:b.length};commitEdit();}};
+$("#trimToSel").onclick=()=>{const it=curItem(); if(!it||ed.selRegion==null||ed.selRegion<0){toast("Click a slice region first");return;} const bd=bounds(it); it.trim={s:bd[ed.selRegion],e:bd[ed.selRegion+1]}; it.slices=[]; ed.selRegion=-1; commitEdit();};
+
+/* ---- rendering new files ---- */
+function renderRegion(b,s,e){
+  const chs=[]; for(let c=0;c<b.numberOfChannels;c++) chs.push(b.getChannelData(c).slice(s,e));
+  const f=Math.min(Math.round((+$("#fadeMs").value||0)/1000*b.sampleRate),Math.floor((e-s)/2));
+  if($("#normChk").checked){ let pk=0; chs.forEach(d=>{for(const v of d){const a=Math.abs(v); if(a>pk)pk=a;}}); if(pk>0){const g=.966/pk; chs.forEach(d=>{for(let i=0;i<d.length;i++)d[i]*=g;});} }
+  if(f>0) chs.forEach(d=>{for(let i=0;i<f;i++){const g=i/f; d[i]*=g; d[d.length-1-i]*=g;}});
+  return chs;
+}
+const outBitsFor=it=>{const v=$("#outBits").value; if(v!=="src") return +v; return OK_BITS.includes(+it.bits)?+it.bits:24;};
+function encodeWav(chs,sr,bits){
+  const nc=chs.length,len=chs[0].length,bps=bits/8,ba=nc*bps,dl=len*ba,buf=new ArrayBuffer(44+dl),v=new DataView(buf);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  w(0,"RIFF");v.setUint32(4,36+dl,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,nc,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*ba,true);v.setUint16(32,ba,true);v.setUint16(34,bits,true);w(36,"data");v.setUint32(40,dl,true);
+  let o=44;
+  for(let i=0;i<len;i++) for(let c=0;c<nc;c++){ const x=Math.max(-1,Math.min(1,chs[c][i]));
+    if(bits===16){v.setInt16(o,Math.round(x<0?x*0x8000:x*0x7fff),true);o+=2;}
+    else{const n=Math.round(x<0?x*0x800000:x*0x7fffff); v.setUint8(o,n&255);v.setUint8(o+1,(n>>8)&255);v.setUint8(o+2,(n>>16)&255);o+=3;} }
+  return new Uint8Array(buf);
+}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const crc32=u=>{let c=~0;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(~c)>>>0;};
+function makeZip(files){
+  const enc=new TextEncoder(),parts=[],central=[];let off=0;
+  for(const f of files){ const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+    const h=new DataView(new ArrayBuffer(30)); h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,f.data);
+    const c=new DataView(new ArrayBuffer(46)); c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nm); off+=30+nm.length+sz; }
+  const cd=central.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cd,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:"application/zip"});
+}
+const baseName=f=>String(f).replace(/\.[^.]+$/,"").replace(/[^\w\-]+/g,"_");
+$("#expTrim").onclick=()=>{ const it=curItem(),b=curBuf(); if(!it) return; download(`${baseName(it.file)}_trim.wav`,new Blob([encodeWav(renderRegion(b,it.trim.s,it.trim.e),b.sampleRate,outBitsFor(it))],{type:"audio/wav"})); };
+$("#expZip").onclick=()=>{ const it=curItem(),b=curBuf(); if(!it) return; const bd=bounds(it);
+  const files=[]; for(let i=0;i<bd.length-1;i++) files.push({name:`${baseName(it.file)}_s${String(i+1).padStart(2,"0")}.wav`,data:encodeWav(renderRegion(b,bd[i],bd[i+1]),b.sampleRate,outBitsFor(it))});
+  download(`${baseName(it.file)}_slices.zip`,makeZip(files)); toast(`Zipped ${files.length} slice(s)`); };
+$("#slToPads").onclick=async()=>{
+  const it=curItem(),b=curBuf(); if(!it) return; const bd=bounds(it), bank=BANKS[state.bank], bits=outBitsFor(it); let made=0;
+  for(let i=0;i<bd.length-1;i++){
+    const pad=nextFreePad(bank); if(!pad){ toast(`Bank ${bank} full — ${made} slice(s) placed`); break; }
+    const chs=renderRegion(b,bd[i],bd[i+1]), data=encodeWav(chs,b.sampleRate,bits);
+    const ab=new AudioBuffer({numberOfChannels:chs.length,length:chs[0].length,sampleRate:b.sampleRate}); chs.forEach((d,c)=>ab.copyToChannel(d,c));
+    const n={id:uid(),file:`${baseName(it.file)}_s${String(i+1).padStart(2,"0")}.wav`,bank,pad,bits:String(bits),rate:String(b.sampleRate),ch:String(chs.length),cat:it.cat||"",notes:`slice ${i+1}/${bd.length-1} of ${it.file}`,slices:[],trim:{s:0,e:ab.length},color:it.color,derived:true};
+    state.queue.push(n); audio.set(n.id,ab); await idb.put(n.id,data.buffer); made++;
+  }
+  saveQueue(); renderQueue(); renderPads(); refreshEditorList(); if(made) toast(`${made} slice(s) → Bank ${bank} pads`);
+};
+
+/* ================= 4. SAMPLE PREP & SD QUEUE ================= */
+BANKS.forEach(b=>$("#fBank").insertAdjacentHTML("beforeend",`<option>${b}</option>`));
+$("#fPad").innerHTML='<option value="">—</option>'+Array.from({length:16},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
+function checkItem(q){
+  const issues=[],warns=[],ext=extOf(q.file);
+  if(!FORMATS.includes(ext)) issues.push(`.${ext||"?"} not supported`);
+  if(q.bits){ if(!OK_BITS.includes(+q.bits)) issues.push(`${q.bits}-bit → convert to 16/24`); } else if(!["mp3","ogg"].includes(ext)) warns.push("bit depth unknown");
+  if(q.rate){ if(!OK_RATES.includes(+q.rate)) issues.push(`${q.rate} Hz → resample to 44.1/48/96k`); } else warns.push("sample rate unknown");
+  if(/[<>:"/\\|?*]/.test(q.file)) issues.push("illegal filename chars");
+  if(q.file.length>64) warns.push("long filename");
+  if(q.pad){ const dup=state.queue.find(o=>o!==q&&o.bank===q.bank&&+o.pad===+q.pad); if(dup) issues.push(`pad ${q.bank}${q.pad} also used by ${dup.file}`); }
+  if(q.trim&&audio.has(q.id)&&(q.trim.s>0||q.trim.e<audio.get(q.id).length||q.slices.length)&&!q.derived) warns.push("has edits — render with Chop Editor or apply on device");
+  return {issues,warns,status:issues.length?"bad":warns.length?"warn":"ok"};
+}
+function targetName(q){ if($("#renameMode").value==="keep"||!q.pad) return q.file; return `${q.bank}${String(q.pad).padStart(2,"0")}_${baseName(q.file).slice(0,40)}.${extOf(q.file)}`; }
+function targetDir(q){ const proj=($("#projName").value||"Project").replace(/[^\w\- ]+/g,"_"), m=$("#layoutMode").value;
+  if(m==="bank") return `Samples/${proj}/Bank_${q.bank}`; if(m==="cat") return `Samples/${proj}/${(q.cat||"Uncategorized").replace(/[^\w\-\/ ]+/g,"_")}`; return `Samples/${proj}`; }
+let editIdx=-1;
+const readForm=()=>({file:$("#fName").value.trim(),bank:$("#fBank").value,pad:$("#fPad").value,bits:$("#fBits").value,rate:$("#fRate").value,ch:$("#fCh").value,cat:$("#fCat").value.trim(),notes:$("#fNotes").value.trim()});
+function fillForm(q){$("#fName").value=q.file||"";$("#fBank").value=q.bank||BANKS[state.bank];$("#fPad").value=q.pad||"";$("#fBits").value=q.bits||"";$("#fRate").value=q.rate||"";$("#fCh").value=q.ch||"";$("#fCat").value=q.cat||"";$("#fNotes").value=q.notes||"";}
+$("#clearForm").onclick=()=>{editIdx=-1;fillForm({});$("#addBtn").textContent="Add to queue";$("#formMsg").textContent="";};
+$("#addBtn").onclick=()=>{
+  const q=readForm(); if(!q.file){$("#formMsg").textContent="Filename required.";return;}
+  if(editIdx>=0){Object.assign(state.queue[editIdx],q);editIdx=-1;$("#addBtn").textContent="Add to queue";}
+  else state.queue.push({id:uid(),slices:[],...q});
+  saveQueue();renderQueue();renderPads();refreshEditorList();fillForm({});$("#formMsg").textContent="Saved.";
+};
+function chopLabel(q){ const b=audio.get(q.id); if(!b||!q.trim) return '<span class="hint">—</span>'; const sr=b.sampleRate, trimmed=q.trim.s>0||q.trim.e<b.length;
+  return `${trimmed?`✂ ${fmtT(q.trim.s,sr)}–${fmtT(q.trim.e,sr)}`:"full"}${q.slices.length?` · ${q.slices.length+1} sl`:""}`; }
+function renderQueue(){
+  const tb=$("#qTable tbody");
+  tb.innerHTML=state.queue.map((q,i)=>{ const c=checkItem(q), msg=[...c.issues,...c.warns].join("; ")||"OK", col=q.color||bankColor(Math.max(0,BANKS.indexOf(q.bank)));
+    return `<tr draggable="true" data-id="${q.id}" data-i="${i}"><td>${i+1}</td>
+      <td class="mono"><span class="sw" style="background:${col}"></span>${audio.has(q.id)?"♪ ":""}${esc(q.file)}<div class="hint">→ ${esc(targetDir(q))}/${esc(targetName(q))}</div></td>
+      <td>${q.pad?esc(q.bank)+String(q.pad).padStart(2,"0"):'<span class="hint">unassigned</span>'}</td>
+      <td>${esc(extOf(q.file).toUpperCase())}</td><td>${esc(q.bits||"?")}</td><td>${q.rate?(+q.rate/1000)+"k":"?"}</td><td>${q.ch==="1"?"M":q.ch==="2"?"S":"?"}</td>
+      <td class="mono" style="font-size:11px">${chopLabel(q)}</td><td>${esc(q.notes)}</td>
+      <td><span class="tag ${c.status}" title="${esc(msg)}">${c.status==="ok"?"OK":esc(msg)}</span></td>
+      <td style="white-space:nowrap">${audio.has(q.id)?`<button class="small" data-chop="${q.id}">Chop</button> `:""}<button class="small" data-e="${i}">Edit</button> <button class="small" data-d="${i}">✕</button></td></tr>`;
+  }).join("")||`<tr><td colspan="11" class="hint">Queue empty — drop files anywhere on the page.</td></tr>`;
+  const bad=state.queue.filter(q=>checkItem(q).status==="bad").length;
+  $("#qCount").innerHTML=state.queue.length?`· ${state.queue.length} item(s)${bad?` · <span class="tag bad">${bad} blocking</span>`:""}`:"";
+  tb.querySelectorAll("[data-chop]").forEach(b=>b.onclick=()=>openEditor(b.dataset.chop,true));
+  tb.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{editIdx=+b.dataset.e;fillForm(state.queue[editIdx]);$("#addBtn").textContent="Update entry";$("#fName").focus();});
+  tb.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ const q=state.queue.splice(+b.dataset.d,1)[0]; audio.delete(q.id); peaksCache.delete(q.id); idb.del(q.id); if(ed.id===q.id){stopEd();ed.id=null;} saveQueue(); renderQueue(); renderPads(); refreshEditorList(); });
+  tb.querySelectorAll("tr[draggable]").forEach(tr=>{
+    tr.ondragstart=e=>{e.dataTransfer.setData("application/x-mpcs-item",tr.dataset.id);e.dataTransfer.effectAllowed="move";};
+    tr.ondragover=e=>{if(hasType(e,"application/x-mpcs-item")){e.preventDefault();tr.classList.add("rowdrop");}};
+    tr.ondragleave=()=>tr.classList.remove("rowdrop");
+    tr.ondrop=e=>{ tr.classList.remove("rowdrop"); const id=e.dataTransfer.getData("application/x-mpcs-item"); if(!id) return; e.preventDefault(); e.stopPropagation();
+      const from=state.queue.findIndex(q=>q.id===id); if(from<0) return; const [m]=state.queue.splice(from,1); const to=state.queue.findIndex(q=>q.id===tr.dataset.id); state.queue.splice(to<0?state.queue.length:to,0,m); saveQueue(); renderQueue(); };
+  });
+  renderPreview();
+}
+// Drop zones
+const dz=$("#drop");
+["dragenter","dragover"].forEach(t=>dz.addEventListener(t,e=>{if(hasType(e,"Files")){e.preventDefault();dz.classList.add("over");}}));
+["dragleave","drop"].forEach(t=>dz.addEventListener(t,()=>dz.classList.remove("over")));
+dz.addEventListener("drop",e=>{if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();addFiles(e.dataTransfer.files);}});
+const ww=$("#waveWrap");
+ww.addEventListener("dragover",e=>{if(hasType(e,"Files")){e.preventDefault();ww.classList.add("over");}});
+ww.addEventListener("dragleave",()=>ww.classList.remove("over"));
+ww.addEventListener("drop",e=>{ww.classList.remove("over"); if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();addFiles(e.dataTransfer.files,{open:true});}});
+document.addEventListener("dragover",e=>{if(hasType(e,"Files"))e.preventDefault();});
+document.addEventListener("drop",e=>{ if(e.dataTransfer.files.length){ e.preventDefault(); addFiles(e.dataTransfer.files); } });
+$("#pickLink").onclick=e=>{e.preventDefault();$("#audioPick").click();};
+$("#audioPick").onchange=e=>{addFiles(e.target.files);e.target.value="";};
+
+/* ---- exports ---- */
+function itemExport(q){ const b=audio.get(q.id), sr=b?.sampleRate||+q.rate||0; const {target,check,...rest}=q;
+  return {...rest,target:`${targetDir(q)}/${targetName(q)}`,check:checkItem(q),
+    edits:q.trim&&sr?{sampleRate:sr,trimStart:q.trim.s,trimEnd:q.trim.e,trimStartMs:+(q.trim.s/sr*1000).toFixed(2),trimEndMs:+(q.trim.e/sr*1000).toFixed(2),slicePoints:[...q.slices].sort((a,b)=>a-b),slicePointsMs:[...q.slices].sort((a,b)=>a-b).map(s=>+(s/sr*1000).toFixed(2))}:null}; }
+const buildJSON=()=>({app:"MPC Sample PC Companion",version:2,exported:new Date().toISOString(),project:$("#projName").value,layout:$("#layoutMode").value,rename:$("#renameMode").value,
+  constraints:{formats:FORMATS,bitDepths:OK_BITS,sampleRates:OK_RATES},qlinks:state.qlinks,items:state.queue.map(itemExport)});
+function buildMD(){
+  const L=[`# MPC Sample SD Plan — ${$("#projName").value}`,"",`_Exported ${new Date().toLocaleString()}_`,"","## Before copying","- [ ] Firmware up to date (official updater only)","- [ ] SHIFT + Pad 16 (PROJECT) → SD Card Access","- [ ] microSD mounted on PC","",
+    "## Files","| ✓ | Pad | Source | Target | Fmt | Bits | Rate | Chop | Notes | Check |","|---|---|---|---|---|---|---|---|---|---|"];
+  state.queue.forEach(q=>{const c=checkItem(q); L.push(`| [ ] | ${q.pad?q.bank+String(q.pad).padStart(2,"0"):"—"} | ${q.file} | ${targetDir(q)}/${targetName(q)} | ${extOf(q.file).toUpperCase()} | ${q.bits||"?"} | ${q.rate||"?"} | ${chopLabel(q).replace(/<[^>]+>/g,"")} | ${(q.notes||"").replace(/\|/g,"/")} | ${c.status==="ok"?"OK":[...c.issues,...c.warns].join("; ")} |`);});
+  const ql=Object.entries(state.qlinks).filter(([,v])=>Object.values(v).some(Boolean));
+  if(ql.length){L.push("","## Q-Link notes"); ql.forEach(([b,v])=>L.push(`- **Bank ${b}**: K1 ${v.k1||"-"} · K2 ${v.k2||"-"} · K3 ${v.k3||"-"} · Fader ${v.fader||"-"}${v.notes?` — ${v.notes}`:""}`));}
+  L.push("","## After copying","- [ ] Safely eject the drive on the PC","- [ ] Exit SD Card Access on the MPC Sample","- [ ] Load samples to pads; apply remaining chop/trim notes");
+  return L.join("\n");
+}
+function buildPlan(){ const tree={}; state.queue.forEach(q=>(tree[targetDir(q)] ||= []).push(`${targetName(q)}    <= ${q.file}`)); return ["SD CARD ROOT/",...Object.keys(tree).sort().flatMap(d=>[`  ${d}/`,...tree[d].map(f=>"    "+f)])].join("\n"); }
+const slug=()=>($("#projName").value||"project").replace(/\W+/g,"_");
+function renderPreview(){$("#preview").textContent=state.queue.length?buildPlan():"Folder plan preview appears here.";}
+$("#expJson").onclick=()=>download(`${slug()}_mpc_sample_plan.json`,JSON.stringify(buildJSON(),null,2),"application/json");
+$("#expMd").onclick=()=>download(`${slug()}_mpc_sample_checklist.md`,buildMD(),"text/markdown");
+$("#expPlan").onclick=()=>download(`${slug()}_folder_plan.txt`,buildPlan(),"text/plain");
+$("#expAll").onclick=async()=>{ const files=[]; for(const q of state.queue){ const raw=await idb.get(q.id); if(raw) files.push({name:`${targetDir(q)}/${targetName(q)}`,data:new Uint8Array(raw)}); }
+  if(!files.length){toast("No stored audio to export");return;} download(`${slug()}_SD_copy.zip`,makeZip(files)); toast(`Zipped ${files.length} file(s) in SD folder layout`); };
+/* ---- full backup / restore (portable between PCs; our own store-only zip) ---- */
+function readZip(ab){
+  const v=new DataView(ab), dec=new TextDecoder(), out=[]; let o=0;
+  while(o+30<=ab.byteLength&&v.getUint32(o,true)===0x04034b50){
+    const method=v.getUint16(o+8,true), sz=v.getUint32(o+18,true), nl=v.getUint16(o+26,true), xl=v.getUint16(o+28,true);
+    const name=dec.decode(new Uint8Array(ab,o+30,nl)), start=o+30+nl+xl;
+    if(method!==0) throw new Error("compressed zip — use a backup made by this app");
+    out.push({name,data:new Uint8Array(ab.slice(start,start+sz))}); o=start+sz;
+  }
+  return out;
+}
+$("#bakBtn").onclick=async()=>{
+  const enc=new TextEncoder();
+  const meta={app:"MPC Sample PC Companion",kind:"backup",version:1,created:new Date().toISOString(),
+    queue:state.queue,qlinks:state.qlinks,checks:state.checks,skin,proj:{n:$("#projName").value,r:$("#renameMode").value,l:$("#layoutMode").value},host:$("#hostUrl").value};
+  const files=[{name:"backup.json",data:enc.encode(JSON.stringify(meta,null,1))}]; let n=0;
+  for(const q of state.queue){ const raw=await idb.get(q.id); if(raw){ files.push({name:`audio/${q.id}.${extOf(q.file)||"bin"}`,data:new Uint8Array(raw)}); n++; } }
+  download(`${slug()}_companion_backup_${new Date().toISOString().slice(0,10)}.zip`,makeZip(files));
+  toast(`Backup: ${state.queue.length} item(s), ${n} sound(s)`);
+};
+async function restoreBackup(ab){
+  try{
+    const files=readZip(ab), mf=files.find(f=>f.name==="backup.json");
+    if(!mf) throw new Error("no backup.json inside");
+    const d=JSON.parse(new TextDecoder().decode(mf.data));
+    const have=new Set(state.queue.map(q=>q.id)), wasEmpty=!state.queue.length; let added=0;
+    for(const q of d.queue||[]){ if(have.has(q.id)) continue; q.slices ||= []; state.queue.push(q); added++;
+      const f=files.find(x=>x.name.startsWith(`audio/${q.id}.`));
+      if(f){ await idb.put(q.id,f.data.buffer); await decodeInto(q,f.data.buffer); } }
+    if(d.qlinks){ state.qlinks=Object.assign({},d.qlinks,state.qlinks); store.set("qlinks",state.qlinks); }
+    if(d.checks){ state.checks=Object.assign({},d.checks,state.checks); store.set("checks",state.checks); renderChecklist(); }
+    if(d.proj&&wasEmpty){ $("#projName").value=d.proj.n; $("#renameMode").value=d.proj.r; $("#layoutMode").value=d.proj.l; store.set("proj",d.proj); }
+    if(d.host){ $("#hostUrl").value=d.host; store.set("host",d.host); }
+    if(d.skin){ skin=Object.assign(freshSkin(),d.skin); applySkin(); }
+    saveQueue(); renderQueue(); renderPads(); renderQL(); refreshEditorList();
+    toast(`Restored ${added} item(s)`+((d.queue||[]).length-added?` · ${(d.queue||[]).length-added} already here`:""));
+  }catch(err){ toast("Restore failed: "+err.message); }
+}
+$("#resBtn").onclick=()=>$("#resFile").click();
+$("#resFile").onchange=async e=>{const f=e.target.files[0]; if(f) await restoreBackup(await f.arrayBuffer()); e.target.value="";};
+$("#copyMd").onclick=async()=>{try{await navigator.clipboard.writeText(buildMD());toast("Markdown copied");}catch(e){$("#preview").textContent=buildMD();}};
+async function importPlanText(txt){
+  try{ const d=JSON.parse(txt);
+    if(d.bg&&d.accent&&!d.items){ skin=Object.assign(freshSkin(),d); applySkin(); toast("Skin imported"); return; }
+    if(!Array.isArray(d.items)) throw new Error("no items[]");
+    state.queue=d.items.map(({target,check,edits,...q})=>({...q,id:q.id||uid(),slices:edits?.slicePoints||q.slices||[],trim:edits?{s:edits.trimStart,e:edits.trimEnd}:q.trim}));
+    if(d.project) $("#projName").value=d.project; if(d.qlinks){state.qlinks=d.qlinks;store.set("qlinks",d.qlinks);}
+    for(const q of state.queue){ const raw=await idb.get(q.id); if(raw) await decodeInto(q,raw); }
+    saveQueue(); renderQueue(); renderPads(); renderQL(); refreshEditorList(); toast(`Imported ${state.queue.length} item(s) — re-drop audio for missing sounds`);
+  }catch(err){ toast("Import failed: "+err.message); }
+}
+$("#impJsonBtn").onclick=()=>$("#impJson").click();
+$("#impJson").onchange=async e=>{const f=e.target.files[0]; if(f) await importPlanText(await f.text()); e.target.value="";};
+["#projName","#renameMode","#layoutMode"].forEach(s=>$(s).addEventListener("input",()=>{store.set("proj",{n:$("#projName").value,r:$("#renameMode").value,l:$("#layoutMode").value});renderQueue();}));
+(()=>{const p=store.get("proj",null); if(p){$("#projName").value=p.n;$("#renameMode").value=p.r;$("#layoutMode").value=p.l;}})();
+window.addEventListener("resize",()=>drawEditor());
+
+/* ================= Boot ================= */
+(async()=>{
+  buildSkinPanel(); applySkin(); setScale(); startDemo();
+  if(HOSTED){ $("#srcHint").textContent+=" Hosted copy: the browser sandbox blocks the live device page and probe — open the downloaded index.html locally for remote screen and Web MIDI."; } renderChecklist(); renderShortcuts(); renderQL(); renderQueue(); fillForm({}); initMIDI(); refreshEditorList();
+  for(const q of state.queue){ const raw=await idb.get(q.id); if(raw) await decodeInto(q,raw); }
+  renderQueue(); renderPads(); refreshEditorList();
+})();
+</script>
+</body>
+</html>
