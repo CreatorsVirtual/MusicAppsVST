@@ -7,16 +7,17 @@ ChopShop XT            Instrument (Creators Virtual)  The ChopShop XT HTML app i
 ChordLab XT            Instrument                     ChordLab XT; its MIDI goes straight to Studio One tracks
 STRATA-16              Instrument                     STRATA-16; follows Studio One tempo/start/stop, notes out ch 10
 MPC Sample Companion   Instrument                     The MPC Sample PC Companion
+Crate Lab              Instrument                     Crate Lab (built-in stem split, rack, export)
 ToneVocal              Effect                         Unchanged ToneVocal 1.0.0 build
 
-The four app plugins run the SAME HTML as the standalone apps in D:\MusicApps (not edited). The
+The five app plugins run the SAME HTML as the standalone apps in D:\MusicApps (not edited). The
 standalone launchers (.bat files) keep working exactly as before.
 
 INSTALL (this PC or the second PC)
 1. Close Studio One.
 2. Run "Install VST3 Plugins.bat" (asks for admin). It:
    - copies every *.vst3 folder here to C:\Program Files\Common Files\VST3
-   - refreshes each plugin's app from ..\ChopShop-XT, ..\ChordLab-XT, ..\STRATA16, ..\MPC-Sample-Companion,
+   - refreshes each plugin's app from ..\ChopShop-XT, ..\ChordLab-XT, ..\STRATA16, ..\MPC-Sample-Companion, ..\Crate Lab,
      so the plugin always runs the same version as the standalone app (re-run after updating an app)
    - checks the Microsoft WebView2 runtime (built into Windows 11 / current Windows 10)
 3. Studio One: Options > Locations > VST Plug-Ins > make sure C:\Program Files\Common Files\VST3 is listed,
@@ -57,11 +58,14 @@ KNOWN LIMITS
 - App audio (previews, STRATA's own engine) plays through Windows audio, not through Studio One.
   With an exclusive ASIO driver (ASIO4ALL) that device may be busy, so previews may be silent; use the
   MIDI routing above for the real sound, or pick a different Windows output device.
+- Crate Lab: "HQ separation (Demucs)" exists only in the Crate Lab desktop app (CrateLab-Setup-1.3.1.exe);
+  the plugin uses Crate Lab's built-in fast separation.
 - Drag-out of WAVs from ChopShop: use the export ZIP if drag & drop into Studio One does not work.
 
 BUILDING THE PLUGINS (only if Source\ changed)
   Source\MusicAppsVST is a CMake/JUCE 8 project. Run its "Prepare GitHub build.bat" once, then push the
   folder to a GitHub repository (or unzip ..\Archives\MusicAppsVST-Source.zip, which already has it): the
-  workflow builds all four on Windows and uploads "MusicApps-VST3-Win64".
+  workflow builds all five on Windows (and ToneVocal from its source as a check:
+  ToneVocal-built-from-source\; the installed ToneVocal stays the original 1.0.0 build) and uploads "MusicApps-VST3-Win64".
   Download it from the run's Summary page, unzip into this folder, run Install VST3 Plugins.bat.
   Local alternative: Source\MusicAppsVST\build.bat (Visual Studio 2022 + CMake + Git).

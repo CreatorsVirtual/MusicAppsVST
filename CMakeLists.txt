@@ -130,6 +130,10 @@ ma_add_web_app(MpcCompanion
     NAME "MPC Sample Companion"  CODE MpcC  APP_ID mpc-companion HTML MPC-Sample-Companion.html
     LS_PREFIXES "mpcs."          HOST_CLOCK 0  HARDWARE_MIDI 1   WIDTH 1240 HEIGHT 860)
 
+ma_add_web_app(CrateLab
+    NAME "Crate Lab"             CODE CrLb  APP_ID crate-lab     HTML CrateLab.html
+    LS_PREFIXES "cratelab."      HOST_CLOCK 0  HARDWARE_MIDI 0   WIDTH 1400 HEIGHT 900)
+
 # ----------------------------------------------------------------------------
 # Headless processor test (timing, clock, state):  -DMA_BUILD_TESTS=ON
 # ----------------------------------------------------------------------------

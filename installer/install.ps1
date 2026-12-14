@@ -18,6 +18,7 @@ $sync = @{
   'ChordLab XT.vst3'          = @{ src = 'ChordLab-XT\ChordLab-XT.html';      name = 'ChordLab-XT.html' }
   'STRATA-16.vst3'            = @{ src = 'STRATA16\STRATA16-Offline.html';    name = 'STRATA16-Offline.html' }
   'MPC Sample Companion.vst3' = @{ src = 'MPC-Sample-Companion\index.html';   name = 'MPC-Sample-Companion.html' }
+  'Crate Lab.vst3'            = @{ src = 'Crate Lab\Crate Lab.html';         name = 'CrateLab.html' }
 }
 
 # 1. WebView2 runtime (ships with Windows 11 and current Windows 10; needed by the 4 app plugins)
@@ -31,7 +32,7 @@ if ($wv) { Say "WebView2 runtime: $wv" 'Green' }
 else {
   Say 'WebView2 runtime NOT found. Install it first (free, Microsoft):' 'Yellow'
   Say '  https://go.microsoft.com/fwlink/p/?LinkId=2124703   (Evergreen Bootstrapper)' 'Yellow'
-  Say '  ToneVocal works without it; ChopShop / ChordLab / STRATA-16 / MPC Companion need it.' 'Yellow'
+  Say '  ToneVocal works without it; the five app plugins need it.' 'Yellow'
 }
 
 # 2. Copy bundles
@@ -68,7 +69,7 @@ Say ''
 Say 'Studio One 5: Options > Locations > VST Plug-Ins: make sure' 'Cyan'
 Say "  $dest" 'Cyan'
 Say 'is listed, tick "Scan at startup", Apply, restart Studio One.' 'Cyan'
-Say 'Instruments > Creators Virtual: ChopShop XT, ChordLab XT, STRATA-16, MPC Sample Companion.' 'Cyan'
+Say 'Instruments > Creators Virtual: ChopShop XT, ChordLab XT, STRATA-16, MPC Sample Companion, Crate Lab.' 'Cyan'
 Say 'Effects > Creators Virtual: ToneVocal.' 'Cyan'
 Say "Log: $log"
 if (-not $NoPause) { Read-Host 'Done. Press Enter to close' }
