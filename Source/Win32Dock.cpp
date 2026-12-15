@@ -5,7 +5,9 @@
  #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <commctrl.h>
 #include <string>
+#pragma comment (lib, "comctl32.lib")
 #include "Win32Dock.h"
 
 namespace ma::win32
@@ -48,6 +50,26 @@ void prepareParkedWindow (void* h)
     SetWindowPos (hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
+static void parkHwnd (HWND child, int sx, int sy, int w, int h);
+
+// If the host destroys the editor window before closing the plugin view, move our window out first,
+// otherwise Windows would destroy it (and the app page) together with its parent.
+static LRESULT CALLBACK parentGuardProc (HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref)
+{
+    if (msg == WM_DESTROY)
+    {
+        auto child = (HWND) ref;
+        if (IsWindow (child) && GetParent (child) == hwnd)
+        {
+            RECT r {};
+            GetWindowRect (child, &r);
+            parkHwnd (child, -20000, -20000, r.right - r.left, r.bottom - r.top);
+        }
+        RemoveWindowSubclass (hwnd, parentGuardProc, id);
+    }
+    return DefSubclassProc (hwnd, msg, wp, lp);
+}
+
 void dock (void* c, void* p, int x, int y, int w, int h)
 {
     auto child = (HWND) c, parent = (HWND) p;
@@ -62,6 +84,7 @@ void dock (void* c, void* p, int x, int y, int w, int h)
     SetWindowLongPtrW (child, GWL_EXSTYLE, ex);
 
     SetParent (child, parent);
+    SetWindowSubclass (parent, parentGuardProc, (UINT_PTR) child, (DWORD_PTR) child);
     SetWindowPos (child, HWND_TOP, x, y, w, h, SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE);
 }
 
@@ -70,7 +93,15 @@ void undock (void* c, int sx, int sy, int w, int h)
     auto child = (HWND) c;
     if (! IsWindow (child)) return;
 
-    // Leave the dying parent first, then become a top-level popup again (order matters).
+    if (auto parent = GetParent (child))
+        RemoveWindowSubclass (parent, parentGuardProc, (UINT_PTR) child);
+
+    parkHwnd (child, sx, sy, w, h);
+}
+
+static void parkHwnd (HWND child, int sx, int sy, int w, int h)
+{
+    // Leave the (dying) parent first, then become a top-level popup again (order matters).
     SetParent (child, nullptr);
 
     auto style = GetWindowLongPtrW (child, GWL_STYLE);

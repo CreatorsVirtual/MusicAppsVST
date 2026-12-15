@@ -30,6 +30,7 @@ input[type=number]{width:76px}input[type=range]{padding:0;min-height:28px;backgr
 .wrap{max-width:1320px;margin:0 auto;padding:12px max(2vw,10px) 40px;display:grid;gap:12px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>try{var t=localStorage.getItem('chordlabxt.theme')||'dark';if(t!=='auto')document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}</script>
 </head>
 <body>
 <style>
@@ -48,6 +49,7 @@ input[type=number]{width:76px}input[type=range]{padding:0;min-height:28px;backgr
   <button id="bRedo" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
   <button id="bReset" title="Reset pads, sequencer, scale and feel to defaults. MIDI settings are kept. Undoable.">Reset</button>
   <button id="bPanic" title="All notes off on every channel">Panic</button>
+  <button id="bTheme" title="Colour theme: dark / light / auto (follows Windows)">☾ Dark</button>
   <button id="bGuide">? Studio One / NI / Omnisphere Routing Guide</button>
 </div></header>
 
@@ -156,12 +158,14 @@ input[type=number]{width:76px}input[type=range]{padding:0;min-height:28px;backgr
 .kw.pv{background:linear-gradient(#fff,var(--pv))}.kbk.pv{background:linear-gradient(#2b2d31,var(--sel))}
 .kw.lt{background:var(--hot)}.kbk.lt{background:var(--hot)}
 .kw.lat,.kbk.lat{box-shadow:inset 0 -14px 0 var(--sel)}
+.kmode{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.kmode button{padding:4px 10px}.kmode button.on{background:var(--hot);color:#fff;border-color:var(--hot)}.kmode .lbl{margin-left:6px;font-size:12px;color:var(--dim)}
 .det{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 #detName{font:800 28px/1 "Barlow Semi Condensed",system-ui,sans-serif;min-width:130px}
 </style>
 <section class="panel">
   <div class="row" style="justify-content:space-between;margin-bottom:8px">
     <h2 style="margin:0">Keyboard &amp; Chord Detect</h2>
+    <div class="kmode" id="kMode" role="group" aria-label="Play mode"><button data-m="trigger" title="MIDI notes trigger the 16 pads (pad keys Z X C V…)">Pads</button><button data-m="thru" title="Piano: notes play as notes. Computer keys A W S E D F T G Y H U J K O L P ; play a piano, Z / X change octave">Piano</button><button data-m="chords" title="Chord keys: every key plays the chord of the current scale built on it (uses the pad voicing settings)">Chord keys</button><span class="lbl" id="kOct"></span></div>
     <button id="bLearn" title="Play or click notes to identify a chord">Chord Detect / Learn</button>
   </div>
   <div class="kb" id="kb"></div>
@@ -187,7 +191,7 @@ input[type=number]{width:76px}input[type=range]{padding:0;min-height:28px;backgr
       <label class="f lbl">Output (loopMIDI / DAW)<select id="mOut"><option value="">None</option></select></label>
       <label class="f lbl">Chord channel<select id="mCh"></select></label>
       <label class="f lbl">Bass channel<select id="mBch"></select></label>
-      <label class="f lbl">Input mode<select id="mMode"><option value="trigger">One-finger pad trigger</option><option value="thru">Thru (play notes)</option></select></label>
+      <label class="f lbl">Input mode<select id="mMode"><option value="trigger">One-finger pad trigger</option><option value="thru">Piano (play notes)</option><option value="chords">Chord keys (one-finger chords in scale)</option></select></label>
       <label class="f lbl">Pad base note <span id="vBase"></span><input type="number" id="mBase" min="0" max="112"></label>
     </div>
     <div class="row" style="margin-top:8px">
@@ -380,6 +384,7 @@ function inOn(n,v){const fresh=mHeld.size===0;mHeld.add(n);
  if(learn){if(fresh)latch.clear();latch.add(n);showDetect();trigOn('m'+n,[{n,v,t:0,b:false}]);return}
  const i=n-S.midi.base;
  if(S.midi.mode==='trigger'&&i>=0&&i<16){if(S.pads[i]){trigOn('m'+n,voice(S.pads[i],S.midi.useVel?v/100:1));flash(i,true)}return}
+ if(S.midi.mode==='chords'){trigOn('m'+n,keyChord(n,S.midi.useVel?v/100:1));return}
  if(S.midi.mode==='thru'||S.midi.thru)trigOn('m'+n,[{n,v,t:0,b:false}])}
 function inOff(n){mHeld.delete(n);trigOff('m'+n);const i=n-S.midi.base;if(i>=0&&i<16)flash(i,false)}
 
@@ -395,6 +400,17 @@ function renderPads(){const order=[12,13,14,15,8,9,10,11,4,5,6,7,0,1,2,3];
  <div class="n"><span>${i+1}</span><span>${esc(nm(S.midi.base+i))}</span></div><div class="c">${esc(cname(c))||'<span style="color:var(--dim);font-weight:600;font-size:14px">empty</span>'}</div><div class="k">${KLBL[i]}</div></div>`}).join('')}
 function padDown(i){select('pad',i);S.lastPad=i;if(S.pads[i]){trigOn('p'+i,voice(S.pads[i]));flash(i,true)}}
 function padUp(i){trigOff('p'+i);flash(i,false)}
+
+/* ---------- piano & chord-keys modes ---------- */
+const PKEYS=['KeyA','KeyW','KeyS','KeyE','KeyD','KeyF','KeyT','KeyG','KeyY','KeyH','KeyU','KeyJ','KeyK','KeyO','KeyL','KeyP','Semicolon'];
+let kbOct=4;const downP=new Map(),kbPtr=new Map();
+const pianoOn=()=>S.midi.mode==='thru'||S.midi.mode==='chords';
+/** The chord of the current scale whose root is the played key (out-of-scale keys snap down), voiced near the key. */
+function keyChord(n,vs=1){const sc=SC[S.scale],base=sc[2]?SC[sc[2]][1]:sc[1],pc=((n-S.root)%12+12)%12;let deg=0;for(let k=0;k<base.length;k++)if(base[k]<=pc)deg=k;
+ const d=diatonic()[deg];if(!d||!d.c)return [{n,v:Math.round(100*vs),t:0,b:false}];const c=Object.assign({},d.c);c.oct=Math.floor((n-48-c.r)/12);return voice(c,vs)}
+function keyNotes(n,v){return S.midi.mode==='chords'?keyChord(n,v/100):[{n,v,t:0,b:false}]}
+function renderKMode(){const m=$('kMode');if(!m)return;m.querySelectorAll('button[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===S.midi.mode));
+ const o=$('kOct');if(o)o.textContent=pianoOn()?'Computer keys: A–; · octave '+nm(12*(kbOct+1))+' (Z / X)':''}
 
 /* ---------- UI: scale + diatonic ---------- */
 function diatonic(){const sc=SC[S.scale],base=sc[2]?SC[sc[2]][1]:sc[1],st=STACK[S.ext];
@@ -541,7 +557,7 @@ function renderCtl(){$('root').value=S.root;$('scale').value=S.scale;$('ext').va
  $('mCh').value=S.midi.ch;$('mBch').value=S.midi.bch;$('mMode').value=S.midi.mode;$('mBase').value=S.midi.base;$('vBase').textContent='('+nm(S.midi.base)+'–'+nm(S.midi.base+15)+')';
  $('mThru').checked=S.midi.thru;$('mVel').checked=S.midi.useVel;$('sOn').checked=S.synth.on;$('sPre').value=S.synth.pre;$('sVol').value=S.synth.vol;$('xFmt').value=S.xFmt}
 function omniSplit(){S.midi.ch=1;S.midi.bch=2;S.feel.dbl=S.feel.dbl||1;[S.pads,S.seq.steps].forEach(a=>a.forEach((x,i)=>{if(x&&!x.dbl&&x.bass==null)a[i]=Object.assign({},x,{dbl:1})}));if(typeof renderCtl==='function'&&$('mCh').options.length)renderAll()}
-function renderAll(){renderCtl();renderDia();renderPads();renderSteps();renderKb();renderEd();save()}
+function renderAll(){renderCtl();renderDia();renderPads();renderSteps();renderKb();renderKMode();renderEd();save()}
 
 $('root').innerHTML=NN.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('eR').innerHTML=$('root').innerHTML;
 $('eB').innerHTML='<option value="">None</option>'+NN.map((n,i)=>`<option value="${i}">/${n}</option>`).join('');
@@ -582,8 +598,10 @@ $('bClrSteps').onclick=()=>{S.seq.steps=[];renderAll()};$('bTpl').onclick=()=>lo
 const kb=$('kb');
 kb.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-n]');if(!el)return;e.preventDefault();const n=+el.dataset.n;ensureCtx();
  if(learn){latch.has(n)?latch.delete(n):latch.add(n);showDetect();trigOn('k',[{n,v:96,t:0,b:false}]);setTimeout(()=>trigOff('k'),300);return}
- try{kb.setPointerCapture(e.pointerId)}catch(x){}trigOn('k',[{n,v:100,t:0,b:false}])});
-['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,()=>{if(!learn)trigOff('k')}));
+ try{kb.setPointerCapture(e.pointerId)}catch(x){}const key='k'+e.pointerId;kbPtr.set(e.pointerId,key);trigOn(key,keyNotes(n,100))});
+['pointerup','pointercancel'].forEach(t=>kb.addEventListener(t,e=>{if(learn)return;const k=kbPtr.get(e.pointerId);if(k){kbPtr.delete(e.pointerId);trigOff(k)}trigOff('k')}));
+$('kMode').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;panic();S.midi.mode=b.dataset.m;$('mMode').value=S.midi.mode;renderKMode();save()});
+$('mMode').addEventListener('change',()=>setTimeout(renderKMode,0));
 $('bLearn').onclick=()=>{learn=!learn;$('bLearn').classList.toggle('on',learn);if(!learn){latch.clear()}showDetect()};
 $('bDetClr').onclick=()=>{latch.clear();showDetect()};
 $('bDetPad').onclick=()=>{if(!detC)return;const i=S.sel.t==='pad'?S.sel.i:S.lastPad;S.pads[i]=Object.assign({},detC);select('pad',i);save();audition()};
@@ -610,9 +628,16 @@ addEventListener('keydown',e=>{if(e.key==='Escape')$('ov').classList.remove('sho
  if((e.ctrlKey||e.metaKey)&&!typing()){const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo();return}if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();redo();return}}
  if(typing()||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Space'){if(document.activeElement&&document.activeElement.tagName==='BUTTON')return;e.preventDefault();if(!e.repeat)playing?stopSeq():playSeq();return}
+ if(pianoOn()){
+  if(e.code==='KeyZ'||e.code==='KeyX'){e.preventDefault();if(!e.repeat){kbOct=Math.max(1,Math.min(7,kbOct+(e.code==='KeyZ'?-1:1)));renderKMode()}return}
+  const pi=PKEYS.indexOf(e.code);if(pi>=0){e.preventDefault();if(e.repeat||downP.has(e.code))return;const n=12*(kbOct+1)+pi;downP.set(e.code,n);trigOn('q'+e.code,keyNotes(n,100));return}}
  const i=KEYS.indexOf(e.code);if(i<0)return;e.preventDefault();if(e.repeat||downK.has(e.code))return;downK.add(e.code);padDown(i)});
-addEventListener('keyup',e=>{const i=KEYS.indexOf(e.code);if(i<0||!downK.has(e.code))return;downK.delete(e.code);padUp(i)});
-addEventListener('blur',()=>{downK.forEach(c=>padUp(KEYS.indexOf(c)));downK.clear()});
+addEventListener('keyup',e=>{if(downP.has(e.code)){downP.delete(e.code);trigOff('q'+e.code);return}const i=KEYS.indexOf(e.code);if(i<0||!downK.has(e.code))return;downK.delete(e.code);padUp(i)});
+addEventListener('blur',()=>{downK.forEach(c=>padUp(KEYS.indexOf(c)));downK.clear();downP.forEach((n,c)=>trigOff('q'+c));downP.clear()});
+/* ---------- theme ---------- */
+const THEMES=['dark','light','auto'];let theme='dark';try{theme=localStorage.getItem('chordlabxt.theme')||'dark'}catch(e){}
+function applyTheme(){if(theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme;$('bTheme').textContent=theme==='dark'?'☾ Dark':theme==='light'?'☀ Light':'◐ Auto'}
+$('bTheme').onclick=()=>{theme=THEMES[(THEMES.indexOf(theme)+1)%THEMES.length];try{localStorage.setItem('chordlabxt.theme',theme)}catch(e){}applyTheme()};applyTheme();
 addEventListener('pointerdown',ensureCtx,{once:true});
 
 renderAll();renderBanks();lastSnap=snapStr();histUI();

@@ -1,6 +1,8 @@
 // Headless test of the processor's timing logic (no browser): host clock generation,
 // page->host MIDI placement by timestamp, offset, and state save/restore.
 #include "PluginProcessor.h"
+#include "Renders.h"
+#include "Skins.h"
 #include <cstdio>
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
@@ -125,6 +127,63 @@ int main()
     check (p2->getSnapshotJson() == p->getSnapshotJson(), "late save from a replaced page is ignored");
     check (p2->getBridgeScript().contains ("\"strata16_v1\"") && p2->getBridgeScript().contains ("__MA_BRIDGE__"), "bridge script carries the restored snapshot");
     std::printf ("      state blob: %d bytes (gzip)\n", (int) mb.getSize());
+
+    // ---- Renders: chunked upload, zip -> groups, state
+    {
+        auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ma_renders_test");
+        tmp.deleteRecursively();
+        RenderStore rs (tmp);
+        juce::MemoryBlock wav; for (int i = 0; i < 3000; ++i) wav.append ("RIFFdata", 8);
+        const int id = rs.beginFile ("kick 01.wav", "");
+        const auto half = wav.getSize() / 2;
+        bool ok = rs.appendBase64 (id, juce::Base64::toBase64 (wav.getData(), half));
+        ok = ok && rs.appendBase64 (id, juce::Base64::toBase64 ((const char*) wav.getData() + half, wav.getSize() - half));
+        const auto res = rs.endFile (id);
+        juce::MemoryBlock back; juce::File (res["path"].toString()).loadFileAsData (back);
+        check (ok && back == wav && rs.getItems().size() == 1, "chunked upload writes the exact bytes and lists the file");
+
+        // zip with two folders of WAVs + a MIDI file (like a ChopShop kit export)
+        juce::ZipFile::Builder zb;
+        for (auto folder : { "ImpactXT", "SampleOneXT" })
+            for (int i = 1; i <= 3; ++i)
+                zb.addEntry (new juce::MemoryInputStream (wav, true), 0, juce::String (folder) + "/A0" + juce::String (i) + ".wav", juce::Time::getCurrentTime());
+        zb.addEntry (new juce::MemoryInputStream (wav, true), 0, "ImpactXT/kit.mid", juce::Time::getCurrentTime());
+        juce::MemoryOutputStream zipData; zb.writeToStream (zipData, nullptr);
+        const int z = rs.beginFile ("Chops kit.zip", "");
+        rs.appendBase64 (z, juce::Base64::toBase64 (zipData.getData(), zipData.getDataSize()));
+        rs.endFile (z);
+        int groups = 0, groupFiles = 0, midis = 0;
+        for (auto& it : rs.getItems()) { if (it.isGroup) { ++groups; groupFiles += it.paths.size(); } if (it.label.endsWith (".mid")) ++midis; }
+        std::printf ("      items=%d groups=%d groupFiles=%d midi=%d\n", rs.getItems().size(), groups, groupFiles, midis);
+        check (groups == 2 && groupFiles == 6 && midis == 1, "kit zip unpacks into one draggable group per folder (+ MIDI)");
+
+        const int g1 = rs.beginFile ("drums.wav", "Crate Lab 12-00-00");
+        rs.appendBase64 (g1, juce::Base64::toBase64 (wav.getData(), wav.getSize())); rs.endFile (g1);
+        const int g2 = rs.beginFile ("bass.wav", "Crate Lab 12-00-00");
+        rs.appendBase64 (g2, juce::Base64::toBase64 (wav.getData(), wav.getSize())); rs.endFile (g2);
+        bool stemGroup = false;
+        for (auto& it : rs.getItems()) if (it.isGroup && it.label == "Crate Lab 12-00-00" && it.paths.size() == 2) stemGroup = true;
+        check (stemGroup, "files saved into one folder (Crate Lab stems) form a group");
+
+        RenderStore rs2 (tmp); rs2.fromValueTree (rs.toValueTree());
+        check (rs2.getItems().size() == rs.getItems().size(), "renders list survives save/restore");
+        const int bad = rs.beginFile ("x.wav", ""); rs.endFile (-bad);
+        check (! tmp.findChildFiles (juce::File::findFiles, true, "x*.wav").size(), "aborted upload leaves no file");
+        tmp.deleteRecursively();
+    }
+
+    // ---- Skins: global setting shared by all plugins
+    {
+        auto& sk = ma::Skins::get();
+        const auto f = ma::Skins::getSettingsFile();
+        const bool hadFile = f.existsAsFile(); const auto before = hadFile ? f.loadFileAsString() : juce::String();
+        sk.setCurrentId ("midnight");
+        check (sk.getCurrentId() == "midnight" && f.loadFileAsString().contains ("midnight"), "skin choice is written to the shared settings file");
+        check (sk.colour ("accent", juce::Colours::black) == juce::Colour (0xff7b8cff), "skin palette colour lookup");
+        check (sk.getAppMap ("strata-16")["--ac"].toString() == "accent", "per-app CSS variable map");
+        sk.setCurrentId ("original");
+        if (hadFile) f.replaceWithText (before); else f.deleteFile();
+    }
 
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;

@@ -69,6 +69,7 @@ void HostWindow::createBrowser()
         .withEventListener ("ma_ready", [&proc] (const juce::var&)   { proc.onAppReady(); })
         .withEventListener ("ma_state", [&proc] (const juce::var& v) { proc.onAppState (v["json"].toString(), (int) v["gen"]); })
         .withUserScript (processor.getBridgeScript());
+    options = processor.addNativeFunctions (options);
 
     browser = std::make_unique<AppBrowser> (options, allowed);
     addAndMakeVisible (*browser);
@@ -111,7 +112,6 @@ void HostWindow::dockInto (juce::Component& area)
     dockedParent = areaPeer->getNativeHandle();
     ma::win32::dock (ownPeer->getNativeHandle(), dockedParent, r.getX(), r.getY(), r.getWidth(), r.getHeight());
     docked = true;
-    if (browser != nullptr) browser->grabKeyboardFocus();
    #else
     // Other platforms (build checks only): plain child component; the page reloads when the editor closes.
     area.addAndMakeVisible (*this);
@@ -128,8 +128,13 @@ void HostWindow::updateDock (juce::Component& area)
     auto* ownPeer = getPeer();
     if (ownPeer == nullptr) return;
 
-    // Host destroyed the editor window behind our back: go back to the parking spot.
-    if (! ma::win32::isWindow (dockedParent)) { undock(); return; }
+    // The host destroyed or replaced the editor window (the WM_DESTROY guard already parked us).
+    if (! ma::win32::isWindow (dockedParent) || ma::win32::getParent (ownPeer->getNativeHandle()) != dockedParent)
+    {
+        docked = false;
+        dockedParent = nullptr;
+        return;
+    }
 
     const auto r = physicalAreaFor (area);
     if (! r.isEmpty())

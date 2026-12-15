@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "HostWindow.h"
+#include "Skins.h"
 #include <AppBinary.h>
 
 #if JUCE_WINDOWS
@@ -13,6 +14,8 @@ const juce::Identifier kRoot { "MusicAppsVST" }, kApp { "app" }, kVersion { "ver
                        kClock { "hostClock" }, kOffset { "offsetMs" }, kHw { "hardwareMidi" },
                        kW { "w" }, kH { "h" }, kLs { "localStorage" };
 
+juce::String embeddedText (const char* name);
+
 const char* findEmbedded (const char* originalName, int& size)
 {
     for (int i = 0; i < AppBinary::namedResourceListSize; ++i)
@@ -21,15 +24,25 @@ const char* findEmbedded (const char* originalName, int& size)
     size = 0;
     return nullptr;
 }
+juce::String embeddedText (const char* name)
+{
+    int size = 0;
+    const auto* data = findEmbedded (name, size);
+    return data != nullptr ? juce::String::fromUTF8 (data, size) : juce::String();
+}
+
+bool isApp (const char* id) { return juce::String (MA_APP_ID) == id; }
 } // namespace
 
 //==============================================================================
 WebAppProcessor::WebAppProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      renders (getDataFolder().getChildFile ("Renders"))
 {
    #if JUCE_WINDOWS
     ma::win32::ensureWebViewBrowserArguments();
    #endif
+    ma::Skins::get().loadDefinitions (embeddedText ("skins.json"));
     pending.resize (8192);
     startTimerHz (20);   // creates the page shortly after load (after the host has restored state)
 }
@@ -218,7 +231,7 @@ void WebAppProcessor::onAppMidi (const juce::var& batch)
 }
 
 void WebAppProcessor::onAppClear()  { clearRequested.store (true); }
-void WebAppProcessor::onAppReady()  { pageReady = true; }
+void WebAppProcessor::onAppReady()  { pageReady = true; ticksWithoutReady = 0; }
 
 void WebAppProcessor::onAppState (const juce::String& json, int generation)
 {
@@ -274,10 +287,19 @@ void WebAppProcessor::timerCallback()
         return;
     }
 
-    if (recreateRequested.exchange (false))
+    if (restoreRequested.load() && pageReady)
+        sendRestoreToPage();
+
+    if (! pageReady && ++ticksWithoutReady == 20 * 20)
+        DBG ("MusicAppsVST: page not ready after 20 s");   // Reload in the toolbar recreates the WebView
+
+    const int skinChange = ma::Skins::get().getChangeCount();
+    if (skinChange != lastSkinChange)
     {
-        reloadApp();
-        return;
+        lastSkinChange = skinChange;
+        if (pageReady)
+            if (auto* b = hostWindow->getBrowser())
+                b->emitEventIfBrowserIsVisible ("ma_skin", getSkinForPage());
     }
 
     // Host transport info for window.MusicAppsHost (about 10 Hz while playing).
@@ -308,19 +330,94 @@ void WebAppProcessor::ensureHostWindow()
     if (hostWindow != nullptr) return;
     hostWindow = std::make_unique<HostWindow> (*this);
     pageReady = false;
-    recreateRequested.store (false);
+    restoreRequested.store (false);   // the new page starts with the current snapshot
     ++pageGeneration;
     hostWindow->createBrowser();
 }
 
 void WebAppProcessor::reloadApp()
 {
+    // The WebView is created once per plugin instance. Re-creating WebView2 controllers while
+    // another one in the same browser process is shutting down is what triggered the crash, so
+    // reloads and song restores happen inside the page instead.
+    if (hostWindow == nullptr) { ensureHostWindow(); return; }
+    if (! pageReady) { recreateBrowser(); return; }
+    restoreRequested.store (true);
+    sendRestoreToPage();
+}
+
+void WebAppProcessor::recreateBrowser()
+{
     if (hostWindow == nullptr) { ensureHostWindow(); return; }
     pageReady = false;
-    recreateRequested.store (false);
+    restoreRequested.store (false);
     onAppClear();
     ++pageGeneration;
     hostWindow->createBrowser();
+}
+
+void WebAppProcessor::sendRestoreToPage()
+{
+    if (hostWindow == nullptr || ! pageReady) return;
+    auto* b = hostWindow->getBrowser();
+    if (b == nullptr) return;
+
+    restoreRequested.store (false);
+    onAppClear();
+    const int gen = ++pageGeneration;
+    pageReady = false;   // the page reloads and reports ready again
+
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty ("json", getSnapshotJson());
+    obj->setProperty ("gen", gen);
+    obj->setProperty ("hwMidi", hardwareMidi);
+    b->emitEventIfBrowserIsVisible ("ma_restore", juce::var (obj));
+}
+
+juce::var WebAppProcessor::getSkinForPage() const
+{
+    auto& skins = ma::Skins::get();
+    const auto s = skins.getSkin (skins.getCurrentId());
+    return s.isObject() ? s : juce::var();
+}
+
+void WebAppProcessor::dragFilesOut (const juce::StringArray& paths)
+{
+    juce::StringArray ok;
+    for (auto& p : paths)
+    {
+        const juce::File f (p);
+        if (f.existsAsFile() && renders.isInside (f)) ok.add (f.getFullPathName());
+    }
+    if (! ok.isEmpty())
+        juce::DragAndDropContainer::performExternalDragDropOfFiles (ok, false, hostWindow.get());
+}
+
+juce::WebBrowserComponent::Options WebAppProcessor::addNativeFunctions (juce::WebBrowserComponent::Options o)
+{
+    return o
+        .withNativeFunction ("ma_fileBegin", [this] (const juce::Array<juce::var>& a, auto done)
+        {
+            done (renders.beginFile (a.size() > 0 ? a[0].toString() : juce::String(),
+                                     a.size() > 1 ? a[1].toString() : juce::String()));
+        })
+        .withNativeFunction ("ma_fileChunk", [this] (const juce::Array<juce::var>& a, auto done)
+        {
+            done (a.size() > 1 && renders.appendBase64 ((int) a[0], a[1].toString()));
+        })
+        .withNativeFunction ("ma_fileEnd", [this] (const juce::Array<juce::var>& a, auto done)
+        {
+            done (renders.endFile (a.size() > 0 ? (int) a[0] : 0));
+        })
+        .withNativeFunction ("ma_dragFiles", [this] (const juce::Array<juce::var>& a, auto done)
+        {
+            juce::StringArray paths;
+            if (a.size() > 0)
+                if (auto* arr = a[0].getArray())
+                    for (auto& v : *arr) paths.add (v.toString());
+            dragFilesOut (paths);
+            done (true);
+        });
 }
 
 juce::File WebAppProcessor::getDataFolder() const
@@ -387,6 +484,10 @@ juce::String WebAppProcessor::getBridgeScript() const
     cfg->setProperty ("appName", JucePlugin_Name);
     cfg->setProperty ("hwMidi", hardwareMidi);
     cfg->setProperty ("gen", pageGeneration.load());
+    cfg->setProperty ("skin", getSkinForPage());
+    cfg->setProperty ("skinMap", ma::Skins::get().getAppMap (MA_APP_ID));
+    if (isApp ("chopshop-xt")) cfg->setProperty ("dragHandles", ".pad[draggable=\"true\"]");
+    if (isApp ("crate-lab"))   cfg->setProperty ("crateLabApi", true);
     cfg->setProperty ("lsPrefixes", juce::var (prefixes));
 
     // Snapshot is inserted as raw JSON text (already valid JSON), the rest via JSON::toString.
@@ -414,6 +515,7 @@ void WebAppProcessor::getStateInformation (juce::MemoryBlock& dest)
     t.setProperty (kW, editorWidth, nullptr);
     t.setProperty (kH, editorHeight, nullptr);
     t.setProperty (kLs, getSnapshotJson(), nullptr);
+    t.appendChild (renders.toValueTree(), nullptr);
 
     juce::MemoryOutputStream raw (dest, false);
     juce::GZIPCompressorOutputStream gz (raw, 6);
@@ -436,8 +538,15 @@ void WebAppProcessor::setStateInformation (const void* data, int size)
     ++pageGeneration;   // from now on, saves from the currently running page are ignored
     setSnapshot (t.getProperty (kLs).toString());
 
-    // If the page already runs with other data, restart it with the song's data (handled on the timer).
-    recreateRequested.store (true);
+    const auto r = t.getChildWithName ("renders");
+    juce::MessageManager::callAsync ([safe = juce::WeakReference<WebAppProcessor> (this), r]
+    {
+        if (safe != nullptr) safe->renders.fromValueTree (r);
+    });
+
+    // A page that already runs reloads itself with the song's data (in place, on the timer).
+    if (hostWindow != nullptr)
+        restoreRequested.store (true);
 }
 
 //==============================================================================

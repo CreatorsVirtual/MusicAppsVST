@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "Skins.h"
+#include <ToneVocalSkins.h>
 
 #include <cmath>
 
@@ -24,7 +26,30 @@ static String midiName (float midi)
 static bool isBlackKey (int pc) { return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; }
 
 // ============================================================================
+void Palette::applyCurrentSkin()
+{
+    auto& sk = ma::Skins::get();
+    if (! sk.isLoaded())
+        sk.loadDefinitions (String::fromUTF8 (ToneVocalSkins::skins_json, ToneVocalSkins::skins_jsonSize));
+
+    bg      = sk.colour ("bg",      Colour (0xff111316));
+    panel   = sk.colour ("panel",   Colour (0xff1a1d22));
+    edge    = sk.colour ("line",    Colour (0xff2a2e35));
+    well    = sk.colour ("bg2",     Colour (0xff0c0e10));
+    text    = sk.colour ("text",    Colour (0xffe6e8eb));
+    textDim = sk.colour ("dim",     Colour (0xff8b929c));
+    accent  = sk.colour ("accent",  Colour (0xffffb23f));
+    input   = sk.colour ("accent2", Colour (0xff6fc3df));
+    ok      = sk.colour ("ok",      Colour (0xff7bd88f));
+    warn    = sk.colour ("bad",     Colour (0xffff6b5b));
+}
+
 ToneVocalLookAndFeel::ToneVocalLookAndFeel()
+{
+    refreshColours();
+}
+
+void ToneVocalLookAndFeel::refreshColours()
 {
     setColour (ResizableWindow::backgroundColourId, Palette::bg);
     setColour (Slider::textBoxTextColourId, Palette::text);
@@ -365,7 +390,20 @@ ToneVocalAudioProcessorEditor::ToneVocalAudioProcessorEditor (ToneVocalAudioProc
       inGain (p.apvts, "inGain", "Input", true),
       outGain (p.apvts, "outGain", "Output", true)
 {
+    tv::Palette::applyCurrentSkin();
+    lnf.refreshColours();
     setLookAndFeel (&lnf);
+
+    skinBox.addItemList (ma::Skins::get().getNames(), 1);
+    skinBox.setTooltip ("Skin (shared with the MusicApps plugins)");
+    skinBox.onChange = [this]
+    {
+        const auto ids = ma::Skins::get().getIds();
+        const int i = skinBox.getSelectedItemIndex();
+        if (isPositiveAndBelow (i, ids.size()))
+            ma::Skins::get().setCurrentId (ids[i]);
+    };
+    addAndMakeVisible (skinBox);
 
     keyBox.addItemList (ToneVocalAudioProcessor::keyNames(), 1);
     scaleBox.addItemList (ToneVocalAudioProcessor::scaleNames(), 1);
@@ -408,6 +446,7 @@ void ToneVocalAudioProcessorEditor::resized()
     auto R = [s] (float x, float y, float w, float h) { return Rectangle<float> (x * s, y * s, w * s, h * s); };
     auto place = [] (Component& c, Rectangle<float> r) { c.setBounds (r.toNearestInt()); };
 
+    place (skinBox,      R (190, 14, 120, 28));
     place (keyBox,       R (318, 14, 92, 28));
     place (scaleBox,     R (418, 14, 180, 28));
     place (bypassButton, R (786, 14, 94, 28));
@@ -492,8 +531,25 @@ void ToneVocalAudioProcessorEditor::paint (Graphics& g)
     g.drawText ("OUTPUT", Rectangle<float> (lx + 15 * s, ly, 60 * s, 14 * s), Justification::centredLeft, false);
 }
 
+void ToneVocalAudioProcessorEditor::applySkin()
+{
+    tv::Palette::applyCurrentSkin();
+    lnf.refreshColours();
+    bypassButton.getProperties().set ("ledColour", tv::Palette::warn.toString());
+    const auto ids = ma::Skins::get().getIds();
+    skinBox.setSelectedItemIndex (jmax (0, ids.indexOf (ma::Skins::get().getCurrentId())), dontSendNotification);
+    sendLookAndFeelChange();
+    repaint();
+}
+
 void ToneVocalAudioProcessorEditor::timerCallback()
 {
+    if (const int sc = ma::Skins::get().getChangeCount(); sc != lastSkinChange)
+    {
+        lastSkinChange = sc;
+        applySkin();
+    }
+
     const bool voiced = proc.meter.voiced.load (std::memory_order_relaxed);
     const float inMidi = proc.meter.inputMidi.load (std::memory_order_relaxed);
     const float outMidi = proc.meter.outputMidi.load (std::memory_order_relaxed);

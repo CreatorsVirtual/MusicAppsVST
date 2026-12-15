@@ -1,0 +1,100 @@
+diff --git a/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp b/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp
+index ddd7343..eb14afe 100644
+--- a/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp
++++ b/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp
+@@ -459,6 +459,13 @@ public:
+ 
+     void checkWindowAssociation() override
+     {
++        // [MusicAppsVST patch] A synchronous controller-creation failure used to recurse through
++        // createBrowser -> reloadLastURL -> goToURL -> checkWindowAssociation until the stack overflowed.
++        if (inCheckWindowAssociation)
++            return;
++
++        const ScopedValueSetter<bool> reentrancyGuard { inCheckWindowAssociation, true };
++
+         if (owner.isShowing())
+         {
+             if (! hasBrowserBeenCreated() && owner.getPeer() != nullptr)
+@@ -533,7 +540,9 @@ public:
+     {
+         if (webView == nullptr)
+         {
+-            jassert (webViewHandle.environment != nullptr);
++            if (webViewHandle.environment == nullptr)   // [MusicAppsVST patch]
++                return;
++
+             createWebView();
+         }
+     }
+@@ -1037,6 +1046,9 @@ private:
+ 
+     void createWebView()
+     {
++        if (retryScheduled || webViewHandle.environment == nullptr)   // [MusicAppsVST patch]
++            return;
++
+         if (auto* peer = getPeer())
+         {
+             // We enforce the serial creation of WebView2 instances so that our HWND association
+@@ -1058,9 +1070,18 @@ private:
+                     {
+                         if (weakThis != nullptr)
+                         {
+-                            weakThis->triggerAsyncUpdate();
+                             webView2ConstructionHelper.webView2BeingCreated = nullptr;
+ 
++                            if (controller == nullptr)   // [MusicAppsVST patch] back off, never recurse
++                            {
++                                weakThis->scheduleCreationRetry();
++                            }
++                            else
++                            {
++                                weakThis->failedCreations = 0;
++                                weakThis->triggerAsyncUpdate();
++                            }
++
+                             if (controller != nullptr)
+                             {
+                                 weakThis->webViewController = addComSmartPtrOwner (controller);
+@@ -1158,7 +1179,8 @@ private:
+     {
+         if (webView == nullptr)
+         {
+-            createWebView();
++            if (! retryScheduled)
++                createWebView();
+             return;
+         }
+ 
+@@ -1211,6 +1233,30 @@ private:
+ 
+     bool inMoveFocusRequested = false;
+ 
++    // [MusicAppsVST patch] creation failure handling
++    bool inCheckWindowAssociation = false;
++    bool retryScheduled = false;
++    int failedCreations = 0;
++
++    void scheduleCreationRetry()
++    {
++        if (retryScheduled || ++failedCreations > 10)
++            return;
++
++        retryScheduled = true;
++        Timer::callAfterDelay (jmin (4000, 150 * (1 << jmin (failedCreations, 5))),
++                               [weakThis = WeakReference<WebView2> { this }]
++                               {
++                                   if (weakThis == nullptr)
++                                       return;
++
++                                   weakThis->retryScheduled = false;
++
++                                   if (weakThis->webView == nullptr)
++                                       weakThis->createWebView();
++                               });
++    }
++
+     struct URLRequest
+     {
+         String url;

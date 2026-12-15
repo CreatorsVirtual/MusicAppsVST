@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ToneVocal VERSION 1.0.0 LANGUAGES C CXX)
+project(ToneVocal VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,7 +56,14 @@ target_sources(ToneVocal PRIVATE
     Source/DSP/ScaleQuantizer.cpp
     Source/DSP/VocalEnhancer.cpp)
 
-target_include_directories(ToneVocal PRIVATE Source)
+# Shared MusicApps skins (global skin setting in %LOCALAPPDATA%\MusicAppsVST\settings.json)
+set(TONEVOCAL_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Source" CACHE PATH "MusicAppsVST Source folder (Skins.cpp, skins.json)")
+juce_add_binary_data(ToneVocalSkins HEADER_NAME ToneVocalSkins.h NAMESPACE ToneVocalSkins
+    SOURCES "${TONEVOCAL_SHARED_DIR}/skins.json")
+target_sources(ToneVocal PRIVATE "${TONEVOCAL_SHARED_DIR}/Skins.cpp")
+target_link_libraries(ToneVocal PRIVATE ToneVocalSkins)
+
+target_include_directories(ToneVocal PRIVATE Source "${TONEVOCAL_SHARED_DIR}")
 
 target_compile_definitions(ToneVocal PUBLIC
     JUCE_WEB_BROWSER=0
@@ -75,6 +82,9 @@ target_link_libraries(ToneVocal
 
 if(MSVC)
     target_compile_options(ToneVocal PRIVATE /MP)
+    # Static CRT: no Visual C++ redistributable needed on the second PC (like the original MinGW build).
+    set_property(TARGET ToneVocal ToneVocal_VST3 ToneVocalSkins PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
 # ----------------------------------------------------------------------------

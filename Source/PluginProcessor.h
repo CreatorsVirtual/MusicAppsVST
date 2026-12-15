@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "TimedMidi.h"
+#include "Renders.h"
 
 class HostWindow;
 
@@ -41,7 +42,11 @@ public:
     //==================================================================== message-thread API
     HostWindow* getHostWindow() noexcept               { return hostWindow.get(); }
     void ensureHostWindow();
-    void reloadApp();
+    void reloadApp();                                  // reloads the page in place (no new WebView)
+    void recreateBrowser();                            // last resort: new WebView (Reload when the page never loaded)
+    bool isPageReady() const noexcept                  { return pageReady; }
+    RenderStore& getRenders() noexcept                 { return renders; }
+    void dragFilesOut (const juce::StringArray& paths);
 
     void onAppMidi (const juce::var& batch);
     void onAppClear();
@@ -54,6 +59,8 @@ public:
     juce::File getWebViewProfileFolder() const;
     juce::URL getAppPageUrl();
     juce::String getBridgeScript() const;
+    juce::WebBrowserComponent::Options addNativeFunctions (juce::WebBrowserComponent::Options) ;
+    juce::var getSkinForPage() const;
 
     /** Message thread / tests: takes everything queued for the page. */
     std::vector<ma::TimedMidi> takeQueuedForApp();
@@ -71,10 +78,15 @@ private:
     void pushToApp (double epochMs, const juce::uint8* bytes, int len) noexcept;
     void generateClock (int numSamples, double blockStartMs) noexcept;
 
+    void sendRestoreToPage();
+
     std::unique_ptr<HostWindow> hostWindow;
     bool pageReady = false;
-    std::atomic<bool> recreateRequested { false };
+    std::atomic<bool> restoreRequested { false };
     int ticksUntilCreate = 4;
+    int ticksWithoutReady = 0;
+    int lastSkinChange = -1;
+    RenderStore renders;
 
     void setSnapshot (const juce::String& json);
     std::atomic<int> pageGeneration { 0 };
@@ -100,5 +112,6 @@ private:
     std::atomic<double> tBpm { 120.0 }, tPpq { 0.0 }, tTime { 0.0 };
     bool lastSentPlaying = false; double lastSentBpm = 0.0; int transportDivider = 0;
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE (WebAppProcessor)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WebAppProcessor)
 };

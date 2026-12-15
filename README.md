@@ -1,7 +1,7 @@
 # MusicApps VST3
 
 Studio One 5 Professional VST3 instruments that host the existing offline HTML apps **unchanged**:
-ChopShop XT, ChordLab XT, STRATA-16, MPC Sample Companion and Crate Lab (JUCE 8 + WebView2, Windows x64).
+ChopShop XT, ChordLab XT, STRATA-16, MPC Sample Companion and Crate Lab (JUCE 8 + WebView2, Windows x64), plus ToneVocal (native).
 `ToneVocal/` holds the ToneVocal 1.0.0 source (native DSP + editor); CI builds it as a check.
 
 ## How it works

@@ -15,13 +15,18 @@ set(MA_JUCE_TAG "8.0.9" CACHE STRING "JUCE tag to fetch when no local path is gi
 option(MA_COPY_TO_SYSTEM "Copy built plugins to the system VST3 folder (needs admin, non-fatal)" OFF)
 
 if(MA_JUCE_PATH AND EXISTS "${MA_JUCE_PATH}/CMakeLists.txt")
+    message(WARNING "Local JUCE: make sure cmake/juce-webview2-no-recursion.patch is applied to it (Windows crash fix).")
     add_subdirectory("${MA_JUCE_PATH}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
 else()
     include(FetchContent)
     FetchContent_Declare(JUCE
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
         GIT_TAG        ${MA_JUCE_TAG}
-        GIT_SHALLOW    TRUE)
+        GIT_SHALLOW    TRUE
+        # Fix for a WebView2 creation-failure recursion that crashed Studio One (stack overflow).
+        PATCH_COMMAND  ${CMAKE_COMMAND} -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-webview2-no-recursion.patch
+                       -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJucePatch.cmake
+        UPDATE_DISCONNECTED TRUE)
     FetchContent_MakeAvailable(JUCE)
 endif()
 
@@ -52,12 +57,15 @@ function(ma_add_web_app target)
         HEADER_NAME AppBinary.h
         NAMESPACE   AppBinary
         SOURCES     "${CMAKE_CURRENT_SOURCE_DIR}/apps/${A_HTML}"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/Source/bridge.js")
+                    "${CMAKE_CURRENT_SOURCE_DIR}/Source/bridge.js"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/Source/skins.json")
 
     target_sources(${target} PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
-        Source/HostWindow.cpp)
+        Source/HostWindow.cpp
+        Source/Renders.cpp
+        Source/Skins.cpp)
     if(WIN32)
         target_sources(${target} PRIVATE Source/Win32Dock.cpp)
     endif()

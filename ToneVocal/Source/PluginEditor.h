@@ -7,16 +7,20 @@ namespace tv
 {
 namespace Palette
 {
-    inline const juce::Colour bg      { 0xff111316 };
-    inline const juce::Colour panel   { 0xff1a1d22 };
-    inline const juce::Colour edge    { 0xff2a2e35 };
-    inline const juce::Colour well    { 0xff0c0e10 };
-    inline const juce::Colour text    { 0xffe6e8eb };
-    inline const juce::Colour textDim { 0xff8b929c };
-    inline const juce::Colour accent  { 0xffffb23f }; // corrected output
-    inline const juce::Colour input   { 0xff6fc3df }; // detected input
-    inline const juce::Colour ok      { 0xff7bd88f };
-    inline const juce::Colour warn    { 0xffff6b5b };
+    // Mutable so the shared MusicApps skins can recolour the UI. The "Original" skin keeps these values.
+    inline juce::Colour bg      { 0xff111316 };
+    inline juce::Colour panel   { 0xff1a1d22 };
+    inline juce::Colour edge    { 0xff2a2e35 };
+    inline juce::Colour well    { 0xff0c0e10 };
+    inline juce::Colour text    { 0xffe6e8eb };
+    inline juce::Colour textDim { 0xff8b929c };
+    inline juce::Colour accent  { 0xffffb23f }; // corrected output
+    inline juce::Colour input   { 0xff6fc3df }; // detected input
+    inline juce::Colour ok      { 0xff7bd88f };
+    inline juce::Colour warn    { 0xffff6b5b };
+
+    /** Loads the colours of the skin chosen in any MusicApps plugin (global setting). */
+    void applyCurrentSkin();
 }
 
 juce::Font uiFont (float height, bool bold = false);
@@ -25,6 +29,7 @@ class ToneVocalLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     ToneVocalLookAndFeel();
+    void refreshColours();
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider&) override;
@@ -108,7 +113,9 @@ private:
     ToneVocalAudioProcessor& proc;
     tv::ToneVocalLookAndFeel lnf;
 
-    juce::ComboBox keyBox, scaleBox;
+    juce::ComboBox keyBox, scaleBox, skinBox;
+    int lastSkinChange = -1;
+    void applySkin();
     juce::ToggleButton bypassButton { "BYPASS" }, formantCorrButton { "FORMANT CORRECTION" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, scaleAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt, formantCorrAtt;
