@@ -1,0 +1,40 @@
+name: Debug symbols (one plugin, any commit)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to rebuild
+        required: true
+      target:
+        description: CMake target
+        default: ChordLabXT_VST3
+
+jobs:
+  symbols:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: WebView2 SDK
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "nuget"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40" -OutFile "$dest\webview2.zip"
+          Expand-Archive "$dest\webview2.zip" -DestinationPath "$dest\Microsoft.Web.WebView2.1.0.2903.40" -Force
+      - name: Configure (same flags + PDB; /OPT kept so code layout matches)
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP/nuget" "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi" "-DCMAKE_C_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi" "-DCMAKE_MODULE_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF" "-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF"
+      - name: Build
+        run: cmake --build build --config Release --target ${{ inputs.target }} --parallel
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path sym | Out-Null
+          Get-ChildItem build -Recurse -Include *.pdb,*.vst3 -File | Where-Object { $_.FullName -match 'Release' } | ForEach-Object { Copy-Item $_.FullName sym -Force; Write-Host $_.FullName }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols
+          path: sym
